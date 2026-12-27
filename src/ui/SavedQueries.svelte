@@ -21,7 +21,8 @@
   let changed = $derived(opened !== undefined && toJson(opened.items) !== toJson(items));
   let found = $derived(queries.filter(({ name }) => name.toLowerCase().includes(search.trim().toLowerCase())));
 
-  function ontoggle(event: ToggleEvent): void {
+  // Not on toggle, which comes after opening and could clear a name typed meanwhile.
+  function onbeforetoggle(event: ToggleEvent): void {
     if (event.newState !== 'open') return;
     search = '';
     name = opened?.name ?? '';
@@ -49,7 +50,7 @@
   <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" /></svg>
 </button>
 
-<div id="queries" class="panel saved" popover="auto" role="dialog" aria-label="Saved queries" bind:this={menu} {ontoggle}>
+<div id="queries" class="panel saved" popover="auto" role="dialog" aria-label="Saved queries" bind:this={menu} {onbeforetoggle}>
   {#if queries.length > 7}<input type="search" placeholder="Search" aria-label="Search saved queries" bind:value={search} />{/if}
   <ul>
     <li><button class="open" onclick={() => choose(null)}>All events</button></li>

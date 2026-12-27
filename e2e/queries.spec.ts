@@ -195,6 +195,22 @@ test('saves, changes, exports, imports and deletes queries', async ({ page, star
   await expect(transfer(page).getByRole('alert')).toContainText('neither');
 });
 
+test('keeps a name typed right after the saved queries open', async ({ page, start }) => {
+  const { url } = await start({ events: courses });
+  await connect(page, url);
+  await rows(page).last().getByRole('button', { name: 'course:c1' }).click();
+  await expect(rows(page)).toHaveCount(2);
+  // In one task, so that no event the browser queues on opening comes in between.
+  await page.evaluate(() => {
+    document.querySelector<HTMLElement>('.queries')!.click();
+    const input = document.querySelector<HTMLInputElement>('[aria-label="Name of the query"]')!;
+    input.value = 'Course 1';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await saved(page).getByRole('button', { name: 'Save', exact: true }).click({ timeout: 5000 });
+  await expect(page.locator('.queries')).toHaveText('Course 1');
+});
+
 test('suggests the types and tags of a playground model', async ({ page, start }) => {
   const { url } = await start();
   await connect(page, url);
