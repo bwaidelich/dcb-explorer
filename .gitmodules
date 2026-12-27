@@ -1,3 +1,6 @@
 [submodule "spec"]
 	path = spec
 	url = https://github.com/dcb-events/dcb-http-api
+[submodule "playground"]
+	path = playground
+	url = https://github.com/dcb-events/dcb-playground

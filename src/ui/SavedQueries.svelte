@@ -1,6 +1,7 @@
 <script lang="ts">
   import { toJson, toQuery, type QueryItem } from '../queries/query';
   import type { SavedQuery } from '../queries/saved';
+  import { newId } from '../storage';
 
   interface Props {
     queries: SavedQuery[];
@@ -35,7 +36,7 @@
   }
 
   function save(asNew: boolean): void {
-    const id = asNew || !opened ? crypto.randomUUID() : opened.id;
+    const id = asNew || !opened ? newId() : opened.id;
     const query = { id, name: name.trim(), items };
     const known = queries.some((other) => other.id === id);
     failed = !change(known ? queries.map((other) => (other.id === id ? query : other)) : [query, ...queries]);

@@ -2,7 +2,7 @@
 
 Look into any event store that offers the [DCB HTTP API](https://github.com/dcb-events/dcb-http-api), itself or through a gateway.
 
-> **Early stage.** Events can be browsed and queried. Dashboards come next.
+> **Early stage.** Events can be browsed and queried, and projections shown on a dashboard.
 
 The explorer is a static web page without a backend. The browser talks to the event store directly, and only reads.
 
@@ -47,16 +47,40 @@ If the explorer itself is served via https, Chrome and Firefox ask for permissio
 - The API cannot count either. **Count all** reads every matching event.
 - Saved queries are kept in the browser, for each store address. **Import and export…** in their menu carries them elsewhere, and also takes a query as JSON.
 
-The browser also keeps the event types and the beginnings of tags such as `course:`, but no whole tags and no events.
+## Dashboard
+
+A widget shows the value of a projection, written in the [DCB notation](https://dcb.events/notation/):
+
+```
+projection CourseCapacity (tag courseId: CourseId): integer = 0 {
+  on CourseDefined => set event.data.capacity
+}
+```
+
+- An `untagged projection` has one value for the whole store. A projection with a `tag` parameter has one for each tag, here for each course.
+- The explorer reads every event of the types once and then follows the store. Opened again, it reads only what is new.
+- How `CourseId` is written as a tag, such as `course:c1`, is learned from the first matching event. `@tagSchema` in the notation sets it.
+- Event types with spaces or dots in their name cannot be written in the notation. Projections with JavaScript are refused, because the explorer runs no foreign code.
+
+## What the browser keeps
+
+For each store address:
+
+- Saved queries and the projections of the dashboard
+- Event types and the beginnings of tags such as `course:`
+- The current values of the widgets. **They can contain personal data**, because they hold the values of tags and whatever the projections take from events. For a store with a token they are kept for the browser tab only.
+
+Events themselves are not kept. Forgetting a store removes the values of its widgets.
 
 ## Development
 
 | Command | |
 | --- | --- |
 | `npm run check` | Types |
-| `npm test` | Client and live updates, against the memory server of the specification |
+| `npm test` | Client, live updates and dashboard, against the memory server of the specification |
 | `npm run test:e2e` | The built page in a browser. Needs `npx playwright install chromium` once |
 | `npm run build` | Static files in `dist`, which work below any path |
+| `npm run setup-spec` | Fetches the submodules: `spec`, the specification, and `playground`, whose code reads and evaluates the notation |
 | `npm run generate-api` | Types from the specification in `spec`, after that submodule was updated |
 
 - `src/api`: client of the DCB HTTP API

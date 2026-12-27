@@ -84,7 +84,7 @@ test('takes a typed query with several items', async ({ page, start }) => {
   await page.keyboard.press('Enter');
   await page.keyboard.type('or #course:c1 ');
   await expect(positions(page)).toHaveText(['p5', 'p4', 'p3', 'p1']);
-  await expect(page.locator('.query-input .token.or')).toHaveText('or');
+  await expect(page.locator('.code-input .token.or')).toHaveText('or');
 
   await page.keyboard.type('CourseDefined Other ');
   await expect(page.getByRole('alert')).toContainText('only one type');
@@ -106,7 +106,7 @@ test('keeps the colors exactly below the typed text', async ({ page, start }) =>
   await connect(page, url);
   await page.getByRole('button', { name: 'Advanced' }).click();
   await editor(page).fill(`${'CourseDefined | '.repeat(12)}CourseArchived #${'long'.repeat(30)}\nor #"a b"\n`);
-  const sizes = await page.locator('.query-input').evaluate((element) => {
+  const sizes = await page.locator('.code-input').evaluate((element) => {
     const [pre, area] = [element.querySelector('pre')!, element.querySelector('textarea')!];
     return { pre: [pre.clientWidth, pre.clientHeight], area: [area.clientWidth, area.scrollHeight] };
   });

@@ -1,4 +1,4 @@
-import { load, save } from '../storage';
+import { load, newId, save } from '../storage';
 import { parseQuery, toQuery, type QueryItem } from './query';
 
 export interface SavedQuery {
@@ -16,7 +16,7 @@ function readQuery(value: unknown): SavedQuery {
   const { name, query } = (value ?? {}) as Record<string, unknown>;
   if (typeof name !== 'string' || name === '') throw new Error('A query has no name.');
   try {
-    return { id: crypto.randomUUID(), name, items: parseQuery(query) };
+    return { id: newId(), name, items: parseQuery(query) };
   } catch (error) {
     throw new Error(`Query "${name}": ${(error as Error).message}`);
   }

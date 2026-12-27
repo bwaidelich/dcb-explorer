@@ -1,0 +1,46 @@
+import type { StoreClient } from '../api/client';
+import { attempt, load, newId, save } from '../storage';
+import type { Snapshot, Widget } from './widget.svelte';
+
+/** Has to change when older snapshots no longer fit, for example with another evaluator. */
+const VERSION = 1;
+
+const sourcesKey = (url: string) => `dcb-explorer.dashboard:${url}`;
+const snapshotPrefix = (url: string) => `dcb-explorer.values:${url}#`;
+
+/** Values can contain what the events contain. Those of a protected store do not outlive the browser tab, like its token. */
+const storageOf = (client: StoreClient): Storage => (client.hasToken ? sessionStorage : localStorage);
+
+export function loadSources(url: string): { id: string; source: string }[] {
+  const saved = load(sourcesKey(url));
+  if (!Array.isArray(saved)) return [];
+  return saved.filter((entry) => typeof entry?.source === 'string').map(({ id, source }) => ({ id: typeof id === 'string' ? id : newId(), source }));
+}
+
+export const saveSources = (url: string, widgets: readonly Widget[]): boolean =>
+  save(sourcesKey(url), widgets.map(({ id, source }) => ({ id, source })));
+
+export function loadSnapshot(client: StoreClient, id: string, source: string): Snapshot | undefined {
+  return attempt(() => {
+    const saved = JSON.parse(storageOf(client).getItem(snapshotPrefix(client.url) + id) ?? 'null');
+    return saved?.version === VERSION && saved.source === source ? (saved as Snapshot) : undefined;
+  }, undefined);
+}
+
+/** Without space the values are read again next time. An old snapshot would still be right, so it may stay. */
+export function saveSnapshot(client: StoreClient, widget: Widget): void {
+  const snapshot = widget.snapshot();
+  if (!snapshot) return;
+  attempt(() => storageOf(client).setItem(snapshotPrefix(client.url) + widget.id, JSON.stringify({ version: VERSION, ...snapshot })), undefined);
+}
+
+export const removeSnapshot = (client: StoreClient, id: string): void =>
+  attempt(() => storageOf(client).removeItem(snapshotPrefix(client.url) + id), undefined);
+
+export function forgetSnapshots(url: string): void {
+  attempt(() => {
+    for (const storage of [localStorage, sessionStorage]) {
+      for (const key of Object.keys(storage)) if (key.startsWith(snapshotPrefix(url))) storage.removeItem(key);
+    }
+  }, undefined);
+}
