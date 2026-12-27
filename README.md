@@ -2,7 +2,7 @@
 
 Look into any event store that offers the [DCB HTTP API](https://github.com/dcb-events/dcb-http-api), itself or through a gateway.
 
-> **Early stage.** So far it lists events, shows their details and follows new ones. Queries, favorites and dashboards come next.
+> **Early stage.** Events can be browsed and queried. Dashboards come next.
 
 The explorer is a static web page without a backend. The browser talks to the event store directly, and only reads.
 
@@ -32,6 +32,15 @@ If the server requires a token, the explorer keeps it for the browser tab only.
 
 If the explorer itself is served via https, Chrome and Firefox ask for permission before it may reach a store on your own machine or network. Safari is expected to block such a store unless it has https, too.
 
+## Queries
+
+- Items are combined with OR. An event matches an item if it has one of its types and all of its tags. The query can be edited as JSON and copied as PHP for [wwwision/dcb-eventstore](https://github.com/bwaidelich/dcb-eventstore).
+- The DCB HTTP API has no list of types and tags. The explorer suggests those of the events it has read, and anything else can be typed. **Import** also takes a model of the [DCB Playground](https://dcb.events/playground/) (`.dcb.json`) for its event types and tags.
+- The API cannot count either. **Count all** reads every matching event.
+- Saved queries are kept in the browser, for each store address. **Export** and **Import** carry them elsewhere.
+
+The browser also keeps the event types and the beginnings of tags such as `course:`, but no whole tags and no events.
+
 ## Development
 
 | Command | |
@@ -44,6 +53,7 @@ If the explorer itself is served via https, Chrome and Firefox ask for permissio
 
 - `src/api`: client of the DCB HTTP API
 - `src/feed`: the list of events, live updates, event data
+- `src/queries`: queries, saved ones, suggestions
 - `src/ui`: components and styles
 
 Positions are opaque in the DCB HTTP API. The explorer never parses, orders or calculates with them.

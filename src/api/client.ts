@@ -90,6 +90,20 @@ export class StoreClient {
     return page as unknown as ReadResponse;
   }
 
+  /** `null` if no event has this position. */
+  async event(position: Position, signal?: AbortSignal): Promise<SequencedEvent | null> {
+    try {
+      const event = await this.json('GET', `/events/${encodeURIComponent(position)}`, undefined, signal);
+      if (!isObject(event) || !isObject(event.event)) {
+        throw new ApiError('unexpected', 'The server answered with something other than an event.');
+      }
+      return event as unknown as SequencedEvent;
+    } catch (error) {
+      if (error instanceof ApiError && error.problem === 'event-not-found') return null;
+      throw error;
+    }
+  }
+
   /**
    * Matching events after a position, then new ones as they are appended. It
    * ends only by an error or the signal, and yields what arrived together.
