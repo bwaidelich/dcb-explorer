@@ -48,21 +48,24 @@ test('suggests types and tags that were read', () => {
   catalog.addEvents([event('CourseDefined', 'course:c10', 'urgent'), event('StudentRegistered', 'student:s1', 'course:c2')]);
   const values = (list: { value: string }[]) => list.map(({ value }) => value);
 
-  expect(values(catalog.suggestTypes('', []))).toEqual(['CourseDefined', 'StudentRegistered']);
-  expect(values(catalog.suggestTypes('defined', []))).toEqual(['CourseDefined']);
-  expect(values(catalog.suggestTypes('', ['CourseDefined']))).toEqual(['StudentRegistered']);
-  expect(values(catalog.suggestTags('', []))).toEqual(['course:', 'student:', 'urgent']);
-  expect(values(catalog.suggestTags('course:', []))).toEqual(['course:c2', 'course:c10']);
-  expect(values(catalog.suggestTags('S1', []))).toEqual(['student:s1']);
+  expect(values(catalog.suggest('', []))).toEqual(['CourseDefined', 'StudentRegistered', 'course:', 'student:', 'urgent']);
+  expect(values(catalog.suggest('defined', []))).toEqual(['CourseDefined']);
+  expect(values(catalog.suggest('cou', []))).toEqual(['CourseDefined', 'course:', 'course:c2', 'course:c10']);
+  expect(values(catalog.suggest('student', ['StudentRegistered']))).toEqual(['student:', 'student:s1']);
+  expect(values(catalog.suggest('#', []))).toEqual(['course:', 'student:', 'urgent']);
+  expect(values(catalog.suggest('#course:', []))).toEqual(['course:c2', 'course:c10']);
+  expect(values(catalog.suggest('#S1', []))).toEqual(['student:s1']);
 });
 
 test('remembers types and prefixes, but no whole tags', () => {
   new Catalog('http://a').addEvents([event('PersonRegistered', 'email:someone@example.com')]);
   expect([...storage.values()].join()).not.toContain('someone');
   const later = new Catalog('http://a');
-  expect(later.suggestTypes('', [])).toEqual([{ value: 'PersonRegistered' }]);
-  expect(later.suggestTags('', [])).toEqual([{ value: 'email:', partial: true }]);
-  expect(new Catalog('http://b').suggestTypes('', [])).toEqual([]);
+  expect(later.suggest('', [])).toEqual([
+    { kind: 'type', value: 'PersonRegistered' },
+    { kind: 'tag', value: 'email:', partial: true },
+  ]);
+  expect(new Catalog('http://b').suggest('', [])).toEqual([]);
 });
 
 test('reads types and tags of a model', () => {

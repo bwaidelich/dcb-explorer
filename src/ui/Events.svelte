@@ -7,8 +7,7 @@
   import { loadQueries, saveQueries, type SavedQuery } from '../queries/saved';
   import Age from './Age.svelte';
   import EventDetail from './EventDetail.svelte';
-  import QueryEditor from './QueryEditor.svelte';
-  import SavedQueries from './SavedQueries.svelte';
+  import QueryBar from './QueryBar.svelte';
 
   let { client, info }: { client: StoreClient; info: StoreInfo } = $props();
 
@@ -16,7 +15,6 @@
   // svelte-ignore state_referenced_locally
   let queries = $state.raw(loadQueries(client.url));
   let current = $state<string | null>(null);
-  let name = $state('');
   let items = $state.raw<QueryItem[]>([]);
 
   // svelte-ignore state_referenced_locally
@@ -41,7 +39,6 @@
 
   function open(saved: SavedQuery | null): void {
     current = saved?.id ?? null;
-    name = saved?.name ?? '';
     items = saved?.items ?? [];
     from = null;
   }
@@ -50,15 +47,6 @@
     if (!saveQueries(client.url, changed)) return false;
     queries = changed;
     if (!changed.some(({ id }) => id === current)) current = null;
-    return true;
-  }
-
-  function save(): boolean {
-    const finished = items.filter(({ types, tags }) => types.length + tags.length > 0);
-    const query = { id: current ?? crypto.randomUUID(), name: name.trim(), items: finished };
-    const changed = current === null ? [query, ...queries] : queries.map((other) => (other.id === current ? query : other));
-    if (!changeQueries(changed)) return false;
-    current = query.id;
     return true;
   }
 
@@ -91,10 +79,8 @@
 </script>
 
 <div class="columns">
-  <SavedQueries {queries} {current} {catalog} {open} change={changeQueries} />
-
   <div class="results">
-    <QueryEditor bind:name bind:items {catalog} {save} />
+    <QueryBar bind:items bind:current {queries} {catalog} {open} change={changeQueries} />
 
     <div class="bar">
       <h1>Events</h1>

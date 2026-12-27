@@ -19,6 +19,9 @@ export const toJson = (items: readonly QueryItem[]): string => JSON.stringify(to
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/** Whether it is meant as a query, which may still be wrong. */
+export const isQuery = (value: unknown): boolean => isObject(value) && ('items' in value || 'all' in value);
+
 /** Reads a query as the DCB HTTP API defines it. Throws an error that says what is wrong. */
 export function parseQuery(value: unknown): QueryItem[] {
   if (!isObject(value)) throw new Error('A query is an object with "items".');
