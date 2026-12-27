@@ -24,12 +24,15 @@ async function fake(listener: RequestListener) {
 
 test('describes the store', async () => {
   const { url } = await store({ capabilities: { subscribe: false } });
-  expect(await new StoreClient(url).info()).toEqual({
+  expect(await new StoreClient(url).info()).toMatchObject({
     version: '0.1',
     store: 'Memory',
     server: 'Memory',
+    pageSize: expect.any(Number),
+    requestBytes: expect.any(Number),
     readBackwards: true,
     subscribe: false,
+    capabilities: { subscribe: false, readBackwards: true },
   });
 });
 
@@ -37,7 +40,7 @@ test('copes with servers that do not name themselves', async () => {
   const client = await fake((_, response) =>
     response.end(JSON.stringify({ protocol: 'dcb-http-api', version: '0.1', store: { name: 'S' }, capabilities: {} })),
   );
-  expect(await client.info()).toMatchObject({ store: 'S', server: null, subscribe: false });
+  expect(await client.info()).toMatchObject({ store: 'S', server: null, storeVersion: null, pageSize: null, subscribe: false });
 });
 
 test('reads pages', async () => {

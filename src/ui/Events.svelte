@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { MediaQuery } from 'svelte/reactivity';
   import { ApiError, type Position, type SequencedEvent, type StoreClient, type StoreInfo } from '../api/client';
   import { Feed, type Order } from '../feed/feed.svelte';
   import { Catalog } from '../queries/catalog.svelte';
   import { toQuery, type QueryItem } from '../queries/query';
   import { loadQueries, saveQueries, type SavedQuery } from '../queries/saved';
+  import Age from './Age.svelte';
   import EventDetail from './EventDetail.svelte';
   import QueryEditor from './QueryEditor.svelte';
   import SavedQueries from './SavedQueries.svelte';
@@ -84,7 +86,8 @@
   }
 
   const LIVE = { streaming: 'Live', polling: 'Live, checked every 3 s', retrying: 'Connection lost, trying again…' };
-  const time = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
+  /** No room beside the list, see style.css. */
+  const narrow = new MediaQuery('max-width: 960px');
 </script>
 
 <div class="columns">
@@ -140,7 +143,7 @@
               {const { position, recordedAt, event } = $derived(sequenced)}
               {const isSelected = $derived(position === selected?.position)}
               <tr class={{ fresh: feed.fresh.has(position), selected: isSelected }} onclick={() => (selected = sequenced)}>
-                <td class="mono muted">{position}</td>
+                <td class="mono muted position">{position}</td>
                 <td><button class="chip type" aria-pressed={isSelected}>{event.type}</button></td>
                 <td>
                   <div class="chips">
@@ -149,7 +152,7 @@
                     {/each}
                   </div>
                 </td>
-                {#if hasTimes}<td class="muted time">{recordedAt ? time.format(new Date(recordedAt)) : ''}</td>{/if}
+                {#if hasTimes}<td class="muted time">{#if recordedAt}<Age at={recordedAt} />{/if}</td>{/if}
               </tr>
             {/each}
           </tbody>
@@ -167,5 +170,22 @@
     </div>
   </div>
 
-  <EventDetail event={selected} {filterByTag} readFrom={(position) => (from = position)} />
+  {#if !narrow.current}
+    <EventDetail event={selected} {filterByTag} readFrom={(position) => (from = position)} />
+  {:else if selected}
+    <dialog
+      class="sheet"
+      aria-label="Event"
+      {@attach (dialog) => dialog.showModal()}
+      onclose={() => (selected = null)}
+      onclick={(click) => click.target === click.currentTarget && (selected = null)}
+    >
+      <EventDetail
+        event={selected}
+        close={() => (selected = null)}
+        filterByTag={(tag) => (filterByTag(tag), (selected = null))}
+        readFrom={(position) => ((from = position), (selected = null))}
+      />
+    </dialog>
+  {/if}
 </div>
