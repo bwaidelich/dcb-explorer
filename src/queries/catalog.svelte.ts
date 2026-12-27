@@ -3,8 +3,11 @@ import { load, save } from '../storage';
 
 const MAX_TAGS = 50_000;
 const MAX_SUGGESTIONS = 30;
+/** So that the tags below them are found. */
+const MAX_TYPES = 10;
 
 export interface Suggestion {
+  kind: 'type' | 'tag';
   value: string;
   /** Only the beginning of a tag. Its value is still to be chosen. */
   partial?: boolean;
@@ -59,19 +62,26 @@ export class Catalog {
     return added;
   }
 
-  suggestTypes(input: string, taken: readonly string[]): Suggestion[] {
+  /** Types, then tags. Only tags if the input starts with `#`. */
+  suggest(input: string, taken: readonly string[]): Suggestion[] {
+    if (input.trimStart().startsWith('#')) return this.suggestTags(input.trimStart().slice(1), taken);
+    return [...this.suggestTypes(input, taken).slice(0, MAX_TYPES), ...this.suggestTags(input, taken)];
+  }
+
+  private suggestTypes(input: string, taken: readonly string[]): Suggestion[] {
     void this.changes;
-    return best(this.types, input, taken).map((value) => ({ value }));
+    return best(this.types, input, taken).map((value) => ({ kind: 'type', value }));
   }
 
   /** Prefixes first, then the tags with one of them. */
-  suggestTags(input: string, taken: readonly string[]): Suggestion[] {
+  private suggestTags(input: string, taken: readonly string[]): Suggestion[] {
     void this.changes;
+    const kind = 'tag';
     const text = input.trim();
-    const prefixes = best(this.prefixes, text, [text]).map((value) => ({ value, partial: true }));
+    const prefixes = best(this.prefixes, text, [text]).map((value) => ({ kind, value, partial: true }) as const);
     // Nobody finds one of thousands of tags without typing something.
     const loose = text === '' ? [...this.tags].filter((tag) => prefixOf(tag) === null) : this.tags;
-    const tags = best(loose, text, taken).map((value) => ({ value }));
+    const tags = best(loose, text, taken).map((value) => ({ kind, value }) as const);
     return [...prefixes, ...tags].slice(0, MAX_SUGGESTIONS);
   }
 }

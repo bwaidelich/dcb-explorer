@@ -34,10 +34,18 @@ If the explorer itself is served via https, Chrome and Firefox ask for permissio
 
 ## Queries
 
-- Items are combined with OR. An event matches an item if it has one of its types and all of its tags. The query can be edited as JSON and copied as PHP for [wwwision/dcb-eventstore](https://github.com/bwaidelich/dcb-eventstore).
-- The DCB HTTP API has no list of types and tags. The explorer suggests those of the events it has read, and anything else can be typed. **Import** also takes a model of the [DCB Playground](https://dcb.events/playground/) (`.dcb.json`) for its event types and tags.
+- Items are combined with OR. An event matches an item if it has one of its types and all of its tags.
+- **+ Filter** builds a query with one item. **Advanced** takes several as text and suggests names while you type:
+
+  ```
+  CourseDefined | CourseArchived #course:c1
+  or #student:s1
+  ```
+
+  `|` stands between types, `#` before a tag, `or` between items. Names with spaces or one of these characters are quoted: `#"room:B 12"`. This notation belongs to the explorer. For everything else, copy the query as JSON of the DCB HTTP API, or as PHP for [wwwision/dcb-eventstore](https://github.com/bwaidelich/dcb-eventstore).
+- The DCB HTTP API has no list of types and tags. The explorer suggests those of the events it has read, and anything else can be typed. The import also takes a model of the [DCB Playground](https://dcb.events/playground/) (`.dcb.json`) for its event types and tags.
 - The API cannot count either. **Count all** reads every matching event.
-- Saved queries are kept in the browser, for each store address. **Export** and **Import** carry them elsewhere.
+- Saved queries are kept in the browser, for each store address. **Import and export…** in their menu carries them elsewhere, and also takes a query as JSON.
 
 The browser also keeps the event types and the beginnings of tags such as `course:`, but no whole tags and no events.
 

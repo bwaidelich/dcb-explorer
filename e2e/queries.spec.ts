@@ -13,40 +13,104 @@ const courses = [
 const positions = (page: Page) => page.locator('tbody td:first-child');
 const suggestions = (page: Page) => page.getByRole('listbox').getByRole('option');
 const live = (page: Page) => page.getByText('Live', { exact: true });
-const importFile = (page: Page, content: unknown) =>
-  page.getByLabel('Import').setInputFiles({ name: 'file.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(content)) });
+const filter = (page: Page) => page.getByRole('combobox', { name: 'Add filter' });
+const editor = (page: Page) => page.getByRole('textbox', { name: 'Query', exact: true });
+const saved = (page: Page) => page.getByRole('dialog', { name: 'Saved queries' });
+const openSaved = (page: Page) => page.getByLabel('Filter', { exact: true }).locator('.queries').click();
+const transfer = (page: Page) => page.getByRole('dialog', { name: 'Import and export' });
 
-test('combines types, tags and items', async ({ page, start }) => {
+async function importText(page: Page, content: unknown) {
+  if (!(await transfer(page).isVisible())) {
+    await openSaved(page);
+    await saved(page).getByRole('button', { name: 'Import and export…' }).click();
+  }
+  await transfer(page).getByRole('textbox').fill(JSON.stringify(content));
+  await transfer(page).getByRole('button', { name: 'Import', exact: true }).click();
+}
+
+test('combines types and tags', async ({ page, start }) => {
   const server = await start({ events: courses });
   await connect(page, server.url);
   await expect(rows(page)).toHaveCount(5);
 
-  await page.getByRole('button', { name: 'Add item' }).click();
-  await page.getByLabel('Add event type').fill('sub');
+  await filter(page).fill('sub');
   await page.getByRole('option', { name: 'StudentSubscribed' }).click();
   await expect(positions(page)).toHaveText(['p4', 'p3']);
 
-  const tag = page.getByRole('combobox', { name: 'Add tag' });
-  await tag.fill('cou');
-  await tag.press('ArrowDown');
-  await tag.press('Enter');
-  await expect(tag).toHaveValue('course:');
+  await filter(page).fill('#cou');
+  await filter(page).press('ArrowDown');
+  await filter(page).press('Enter');
+  await expect(filter(page)).toHaveValue('#course:');
   await page.getByRole('option', { name: 'course:c1' }).click();
   await expect(positions(page)).toHaveText(['p3']);
 
-  await page.getByRole('button', { name: 'Add item (OR)' }).click();
-  await expect(positions(page)).toHaveText(['p3']);
   // Nothing suggests what no event has yet, but it can be used.
-  await page.getByLabel('Add event type').nth(1).fill('Later');
-  await page.getByLabel('Add event type').nth(1).press('Enter');
+  await page.getByRole('button', { name: 'Remove course:c1' }).click();
+  await filter(page).fill('Later');
+  await filter(page).press('Enter');
   await expect(live(page)).toBeVisible();
   await server.append('Ignored', 'Later');
-  await expect(positions(page)).toHaveText(['p7', 'p3']);
-
-  await page.getByRole('button', { name: 'Remove course:c1' }).click();
   await expect(positions(page)).toHaveText(['p7', 'p4', 'p3']);
+
   await page.getByRole('button', { name: 'Clear' }).click();
   await expect(rows(page)).toHaveCount(7);
+});
+
+test('takes a typed query with several items', async ({ page, start }) => {
+  const { url } = await start({ events: courses });
+  await connect(page, url);
+  await filter(page).fill('CourseArchived');
+  await filter(page).press('Enter');
+  await page.getByRole('button', { name: 'Advanced' }).click();
+  await expect(editor(page)).toHaveValue('CourseArchived');
+  await expect(editor(page)).toBeFocused();
+
+  // The list keeps its events until a name is complete.
+  await page.keyboard.press('End');
+  await page.keyboard.type(' | Studen');
+  await expect(suggestions(page)).toHaveText(['StudentSubscribed', /^student:/, 'student:s1']);
+  await expect(positions(page)).toHaveText(['p5']);
+  await page.keyboard.press('Enter');
+  await expect(editor(page)).toHaveValue('CourseArchived | StudentSubscribed ');
+  await expect(positions(page)).toHaveText(['p5', 'p4', 'p3']);
+
+  await page.keyboard.type('#cou');
+  await page.keyboard.press('Tab');
+  await expect(editor(page)).toHaveValue('CourseArchived | StudentSubscribed #course:');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Tab');
+  await expect(positions(page)).toHaveText(['p5', 'p4']);
+
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('or #course:c1 ');
+  await expect(positions(page)).toHaveText(['p5', 'p4', 'p3', 'p1']);
+  await expect(page.locator('.query-input .token.or')).toHaveText('or');
+
+  await page.keyboard.type('CourseDefined Other ');
+  await expect(page.getByRole('alert')).toContainText('only one type');
+  await expect(rows(page)).toHaveCount(4);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(editor(page)).not.toHaveValue(/Other $/);
+
+  await editor(page).fill('#course:c1 or CourseArchived');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(positions(page)).toHaveText(['p5', 'p3', 'p1']);
+  await page.getByRole('button', { name: 'Simple' }).click();
+  await page.getByTitle('Edit this query').click();
+  await expect(editor(page)).toHaveValue('#course:c1\nor CourseArchived');
+});
+
+test('keeps the colors exactly below the typed text', async ({ page, start }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { url } = await start({ events: courses });
+  await connect(page, url);
+  await page.getByRole('button', { name: 'Advanced' }).click();
+  await editor(page).fill(`${'CourseDefined | '.repeat(12)}CourseArchived #${'long'.repeat(30)}\nor #"a b"\n`);
+  const sizes = await page.locator('.query-input').evaluate((element) => {
+    const [pre, area] = [element.querySelector('pre')!, element.querySelector('textarea')!];
+    return { pre: [pre.clientWidth, pre.clientHeight], area: [area.clientWidth, area.scrollHeight] };
+  });
+  expect(sizes.area).toEqual(sizes.pre);
 });
 
 test('filters by a clicked tag', async ({ page, start }) => {
@@ -57,84 +121,93 @@ test('filters by a clicked tag', async ({ page, start }) => {
   await page.getByRole('button', { name: 'StudentSubscribed' }).click();
   await details(page).getByRole('button', { name: 'student:s1' }).click();
   await expect(positions(page)).toHaveText(['p4']);
-  await page.getByRole('button', { name: 'Remove item 1' }).click();
+  await page.getByRole('button', { name: 'Clear' }).click();
   await expect(rows(page)).toHaveCount(5);
 });
 
-test('shows the query as code and takes JSON', async ({ page, start }) => {
+test('copies the query as code and imports JSON', async ({ page, start, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const { url } = await start({ events: courses });
   await connect(page, url);
-  await page.getByText('Query as code').click();
-  const code = page.getByRole('textbox', { name: 'Query as code' });
-  await expect(code).toHaveValue(/"all": true/);
+  await importText(page, { items: [{ types: [] }] });
+  await expect(transfer(page).getByRole('alert')).toContainText('"types" has to be a list');
+  await importText(page, { items: [{ types: ['CourseArchived'] }, { tags: ['course:c1'] }] });
+  await expect(transfer(page)).toBeHidden();
+  await expect(positions(page)).toHaveText(['p5', 'p3', 'p1']);
 
-  await code.fill('{"items": [{"types": []}]}');
-  await expect(page.getByRole('alert')).toContainText('"types" has to be a list');
-  await expect(rows(page)).toHaveCount(5);
-
-  const text = '{"items": [ {"types": ["CourseArchived"]} ]}';
-  await code.fill(text);
-  await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(positions(page)).toHaveText(['p5']);
-  await expect(code).toHaveValue(text);
-
-  await page.getByLabel('Language').selectOption('php');
-  await expect(code).toHaveValue(/QueryItem::create\(eventTypes: 'CourseArchived'\)/);
-  await expect(code).not.toBeEditable();
-  await page.getByRole('button', { name: 'Remove CourseArchived' }).click();
-  await page.getByLabel('Language').selectOption('json');
-  await expect(code).toHaveValue(/"all": true/);
+  const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+  await page.getByRole('button', { name: 'Advanced' }).click();
+  await page.getByRole('button', { name: 'Copy JSON' }).click();
+  await expect.poll(clipboard).toContain('"types": [');
+  await page.getByRole('button', { name: 'Copy PHP' }).click();
+  await expect.poll(clipboard).toContain("QueryItem::create(eventTypes: 'CourseArchived')");
 });
 
 test('saves, changes, exports, imports and deletes queries', async ({ page, start }) => {
   const { url } = await start({ events: courses });
   await connect(page, url);
-  const saved = page.getByLabel('Saved queries', { exact: true });
-  const name = page.getByLabel('Name of the query');
+  const name = saved(page).getByLabel('Name of the query');
+  const names = saved(page).locator('li .open');
 
   await rows(page).last().getByRole('button', { name: 'course:c1' }).click();
+  await openSaved(page);
   await name.fill('Course 1');
-  await page.getByRole('button', { name: 'Save query' }).click();
-  await saved.getByRole('button', { name: 'New' }).click();
+  await saved(page).getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(saved(page)).toBeHidden();
+  await openSaved(page);
+  await saved(page).getByRole('button', { name: 'All events' }).click();
   await expect(rows(page)).toHaveCount(5);
 
   await page.reload();
-  await saved.getByRole('button', { name: 'Course 1', exact: true }).click();
+  await openSaved(page);
+  await saved(page).getByRole('button', { name: 'Course 1', exact: true }).click();
   await expect(positions(page)).toHaveText(['p3', 'p1']);
+  await filter(page).fill('CourseDefined');
+  await filter(page).press('Enter');
+  await expect(page.locator('.queries')).toHaveText(/Course 1\s*changed/);
+  await openSaved(page);
   await name.fill('First course');
-  await page.getByRole('button', { name: 'Save query' }).click();
-  await expect(saved.locator('.open')).toHaveText(['First course']);
+  await saved(page).getByRole('button', { name: 'Save as new' }).click();
+  await expect(page.locator('.queries')).toHaveText('First course');
+  await openSaved(page);
+  await expect(names).toHaveText(['All events', 'First course', 'Course 1']);
+  await saved(page).getByRole('button', { name: 'Delete Course 1' }).click();
+  await expect(names).toHaveText(['All events', 'First course']);
 
+  await saved(page).getByRole('button', { name: 'Import and export…' }).click();
   const waiting = page.waitForEvent('download');
-  await saved.getByRole('button', { name: 'Export' }).click();
-  const file = JSON.parse(await readFile(await (await waiting).path(), 'utf8'));
+  await transfer(page).getByRole('button', { name: 'Export saved queries' }).click();
+  const path = await (await waiting).path();
+  const file = JSON.parse(await readFile(path, 'utf8'));
   expect(JSON.stringify(file)).not.toContain('127.0.0.1');
+  await transfer(page).getByRole('button', { name: 'Close' }).click();
 
-  await saved.getByRole('button', { name: 'Delete First course' }).click();
-  await expect(saved.locator('.open')).toHaveCount(0);
-  await importFile(page, file);
-  await expect(saved.getByRole('status')).toHaveText('Added 1 query.');
-  await importFile(page, file);
-  await expect(saved.getByRole('status')).toContainText('here already');
-  await importFile(page, { something: 'else' });
-  await expect(saved.getByRole('alert')).toContainText('neither');
+  await openSaved(page);
+  await saved(page).getByRole('button', { name: 'Delete First course' }).click();
+  await saved(page).getByRole('button', { name: 'Import and export…' }).click();
+  await transfer(page).getByLabel('Choose file').setInputFiles({ name: 'file.json', mimeType: 'application/json', buffer: await readFile(path) });
+  await expect(transfer(page).getByRole('textbox')).toHaveValue(/First course/);
+  await transfer(page).getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(transfer(page).getByRole('status')).toHaveText('Added 1 query.');
+  await importText(page, file);
+  await expect(transfer(page).getByRole('status')).toContainText('here already');
+  await importText(page, { something: 'else' });
+  await expect(transfer(page).getByRole('alert')).toContainText('neither');
 });
 
 test('suggests the types and tags of a playground model', async ({ page, start }) => {
   const { url } = await start();
   await connect(page, url);
-  await importFile(page, {
+  await importText(page, {
     dcbModelVersion: '10.0',
     name: 'Shop',
     eventDefinitions: [{ name: 'OrderPlaced' }],
     customTypeDefinitions: [{ name: 'OrderId', isTag: true, tagSchema: 'order:{value}' }],
   });
   await expect(page.getByText('“Shop” added 1 event type and 1 kind of tags')).toBeVisible();
-  await page.getByRole('button', { name: 'Add item' }).click();
-  await page.getByLabel('Add event type').click();
-  await expect(suggestions(page)).toHaveText(['OrderPlaced']);
-  await page.getByRole('combobox', { name: 'Add tag' }).click();
-  await expect(suggestions(page)).toHaveText([/^order:/]);
+  await page.keyboard.press('Escape');
+  await filter(page).click();
+  await expect(suggestions(page)).toHaveText(['OrderPlaced', /^order:/]);
 });
 
 test('goes to a position and lists from there in both directions', async ({ page, start }) => {
@@ -172,17 +245,15 @@ test('stays usable with 40,000 events of 58 types', async ({ page, start }) => {
   await page.getByRole('button', { name: 'Count all' }).click();
   await expect(page.getByText('40,000 when counted')).toBeVisible({ timeout: 20_000 });
 
-  await page.getByRole('button', { name: 'Add item' }).click();
-  const type = page.getByLabel('Add event type');
-  await type.fill('Type58');
+  await filter(page).fill('Type58');
   await page.getByRole('option', { name: 'Type58' }).click();
   await page.getByRole('button', { name: 'Count all' }).click();
   await expect(page.getByText('689 when counted')).toBeVisible();
 
   // Counting has read every event, so it also knows their tags.
-  await page.getByRole('combobox', { name: 'Add tag' }).fill('39');
+  await filter(page).fill('#39');
   await expect(suggestions(page).first()).toHaveText('number:39');
-  await page.getByRole('combobox', { name: 'Add tag' }).fill('number:58');
+  await filter(page).fill('#number:58');
   await suggestions(page).first().click();
   await expect(positions(page)).toHaveText(['p58']);
 });
