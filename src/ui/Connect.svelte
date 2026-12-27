@@ -1,0 +1,120 @@
+<script lang="ts">
+  import { addressSpace, parseStoreUrl } from '../api/address';
+  import { ApiError } from '../api/client';
+  import { forgetConnection, recentConnections, tokenOf } from '../connections';
+
+  interface Props {
+    connect: (url: string, token: string | null) => Promise<void>;
+    initial: { url: string; error: ApiError } | null;
+  }
+  let { connect, initial }: Props = $props();
+
+  // svelte-ignore state_referenced_locally
+  let address = $state(initial?.url ?? recentConnections()[0]?.url ?? 'http://127.0.0.1:8080');
+  // svelte-ignore state_referenced_locally
+  let token = $state((initial && tokenOf(initial.url)) ?? '');
+  // svelte-ignore state_referenced_locally
+  let failure = $state.raw<{ url: string; error: ApiError } | null>(initial);
+  let invalid = $state<string | null>(null);
+  let connecting = $state(false);
+  let recent = $state.raw(recentConnections());
+
+  async function submit(): Promise<void> {
+    invalid = null;
+    failure = null;
+    let url: string;
+    try {
+      url = parseStoreUrl(address);
+    } catch (error) {
+      invalid = (error as Error).message;
+      return;
+    }
+    connecting = true;
+    try {
+      await connect(url, token.trim() || null);
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      failure = { url, error };
+    } finally {
+      connecting = false;
+    }
+  }
+
+  function open(url: string): void {
+    address = url;
+    token = tokenOf(url) ?? '';
+    void submit();
+  }
+
+  function forget(url: string): void {
+    forgetConnection(url);
+    recent = recentConnections();
+  }
+
+  const isInsecure = (url: string) => location.protocol === 'https:' && url.startsWith('http://');
+  const isPrivate = (url: string) => addressSpace(new URL(url)) !== 'public';
+  const isOtherOrigin = (url: string) => new URL(url).origin !== location.origin;
+</script>
+
+<div class="connect">
+  <h1>Connect to an event store</h1>
+  <p class="lede">
+    Any store that offers the <a href="https://github.com/dcb-events/dcb-http-api" target="_blank" rel="noreferrer">DCB HTTP API</a>,
+    itself or through a gateway. The explorer only reads, and your browser talks to the store directly.
+  </p>
+
+  <form class="panel" onsubmit={(event) => (event.preventDefault(), submit())}>
+    <label for="address">Address</label>
+    <input id="address" type="text" class="mono" bind:value={address} autocomplete="url" spellcheck="false" autocapitalize="off"
+      aria-invalid={invalid !== null} aria-describedby={invalid ? 'invalid' : undefined} />
+    {#if invalid}<p id="invalid" class="problem" role="alert">{invalid}</p>{/if}
+
+    <label for="token">Token <span class="muted">if the store requires one, kept for this tab only</span></label>
+    <input id="token" type="password" class="mono" bind:value={token} autocomplete="off" />
+
+    <button class="btn primary" disabled={connecting}>{connecting ? 'Connecting…' : 'Connect'}</button>
+
+    {#if failure}
+      {const { url, error } = $derived(failure)}
+      <div class="notice" role="alert">
+        <b>{error.message}</b>
+        {#if error.kind === 'unreachable'}
+          <p>The browser does not say why. Check in this order:</p>
+          <ol>
+            <li>Is the server running at <span class="mono">{url}</span>?</li>
+            {#if isOtherOrigin(url)}
+              <li>
+                Does it allow this page? A gateway needs the option
+                <code>--allow-origin {location.origin}</code>, the PHP server
+                <code>allowedOrigins: ['{location.origin}']</code>.
+              </li>
+            {/if}
+            {#if isInsecure(url) && isPrivate(url)}
+              <li>
+                Did you allow the browser to access your device or local network? Safari does not support this. Use Chrome or Firefox there.
+              </li>
+            {:else if isInsecure(url)}
+              <li>This page uses https, so browsers block a store that offers only http.</li>
+            {/if}
+          </ol>
+        {:else if error.status === 401}
+          <p>{token ? 'The token is not valid for this store.' : 'This store requires a token.'}</p>
+        {/if}
+      </div>
+    {/if}
+  </form>
+
+  {#if recent.length > 0}
+    <h2>Recent</h2>
+    <ul class="recent panel">
+      {#each recent as { url, store } (url)}
+        <li>
+          <button class="open" onclick={() => open(url)} disabled={connecting}>
+            <b>{store}</b> <span class="mono muted">{url}</span>
+          </button>
+          <button class="btn ghost" onclick={() => forget(url)} aria-label="Forget {url}">Forget</button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+</div>

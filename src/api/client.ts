@@ -1,0 +1,187 @@
+import { addressSpace } from './address';
+import type { components } from './schema';
+import { serverSentEvents } from './sse';
+
+type Schemas = components['schemas'];
+export type Position = Schemas['Position'];
+export type Query = Schemas['Query'];
+export type SequencedEvent = Schemas['SequencedEvent'];
+export type ReadResponse = Schemas['ReadResponse'];
+export type ReadRequest = Partial<Schemas['ReadRequest']>;
+export type SubscribeRequest = Schemas['SubscribeRequest'];
+type Problem = Schemas['Problem'];
+
+/** What the explorer uses of the answer of `GET /`. */
+export interface StoreInfo {
+  version: string;
+  store: string;
+  server: string | null;
+  readBackwards: boolean;
+  subscribe: boolean;
+}
+
+const PROBLEMS = 'https://dcb.events/http-api/problems/';
+const TIMEOUT_MS = 20_000;
+/** Servers send something at least every 30 seconds. */
+const SILENCE_MS = 45_000;
+
+/**
+ * - `unreachable`: no answer. Browsers do not tell pages why.
+ * - `refused`: the server answered with an error.
+ * - `unexpected`: the answer is not what the DCB HTTP API defines.
+ */
+export type FailureKind = 'unreachable' | 'refused' | 'unexpected';
+
+export class ApiError extends Error {
+  override name = 'ApiError';
+
+  constructor(
+    readonly kind: FailureKind,
+    message: string,
+    readonly status?: number,
+    /** The name of the problem, such as `not-supported`. */
+    readonly problem?: string,
+  ) {
+    super(message);
+  }
+
+  /** Whether the same request may succeed later. */
+  get temporary(): boolean {
+    return this.kind === 'unreachable' || (this.status !== undefined && (this.status >= 502 || this.status === 429));
+  }
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Reads from an event store via the DCB HTTP API. It never writes. */
+export class StoreClient {
+  constructor(
+    readonly url: string,
+    private readonly token: string | null = null,
+  ) {}
+
+  async info(signal?: AbortSignal): Promise<StoreInfo> {
+    const info = await this.json('GET', '/', undefined, signal);
+    if (!isObject(info) || info.protocol !== 'dcb-http-api' || !isObject(info.store) || !isObject(info.capabilities)) {
+      throw new ApiError('unexpected', 'This address does not offer the DCB HTTP API.');
+    }
+    const { version, store, server, capabilities } = info;
+    return {
+      version: String(version),
+      store: String(store.name),
+      // Servers from before 27 December 2026 do not send it.
+      server: isObject(server) ? String(server.name) : null,
+      readBackwards: capabilities.readBackwards === true,
+      subscribe: capabilities.subscribe === true,
+    };
+  }
+
+  async head(signal?: AbortSignal): Promise<Position | null> {
+    const answer = (await this.json('GET', '/head', undefined, signal)) as Schemas['Head'];
+    return answer.head;
+  }
+
+  async read(request: ReadRequest, signal?: AbortSignal): Promise<ReadResponse> {
+    const page = await this.json('POST', '/read', request, signal);
+    if (!isObject(page) || !Array.isArray(page.events)) {
+      throw new ApiError('unexpected', 'The server answered with something other than events.');
+    }
+    return page as unknown as ReadResponse;
+  }
+
+  /**
+   * Matching events after a position, then new ones as they are appended. It
+   * ends only by an error or the signal, and yields what arrived together.
+   */
+  async *subscribe(request: SubscribeRequest, signal: AbortSignal, onOpen = () => {}): AsyncGenerator<SequencedEvent> {
+    const silence = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const alive = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => silence.abort(), SILENCE_MS);
+    };
+    alive();
+    try {
+      const response = await this.fetch('POST', '/subscribe', request, AbortSignal.any([signal, silence.signal]));
+      if (!response.body || !response.headers.get('content-type')?.startsWith('text/event-stream')) {
+        throw new ApiError('unexpected', 'The server did not answer with a stream.');
+      }
+      onOpen();
+      for await (const { event, data } of serverSentEvents(response.body, alive)) {
+        if (event === 'error') throw problemError(JSON.parse(data), 503);
+        if (event === 'event') yield JSON.parse(data) as SequencedEvent;
+      }
+      throw new ApiError('unreachable', 'The server closed the stream.');
+    } catch (error) {
+      if (error instanceof ApiError || signal.aborted) throw error;
+      if (error instanceof SyntaxError) throw new ApiError('unexpected', 'The stream contains invalid JSON.');
+      throw new ApiError('unreachable', 'The connection was lost.');
+    } finally {
+      clearTimeout(timer!);
+    }
+  }
+
+  private async json(method: string, path: string, body: unknown, signal?: AbortSignal): Promise<unknown> {
+    const timeout = AbortSignal.timeout(TIMEOUT_MS);
+    const response = await this.fetch(method, path, body, signal ? AbortSignal.any([signal, timeout]) : timeout, signal);
+    try {
+      return await response.json();
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      if (error instanceof SyntaxError) throw new ApiError('unexpected', 'The server did not answer with JSON.');
+      throw new ApiError('unreachable', 'The connection was lost.');
+    }
+  }
+
+  private async fetch(
+    method: string,
+    path: string,
+    body: unknown,
+    signal: AbortSignal,
+    callerSignal: AbortSignal | undefined = signal,
+  ): Promise<Response> {
+    const headers: Record<string, string> = {};
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    if (this.token) headers.authorization = `Bearer ${this.token}`;
+    let response: Response;
+    try {
+      response = await fetch(this.url + path, {
+        method,
+        headers,
+        signal,
+        credentials: 'omit',
+        cache: 'no-store',
+        ...(body !== undefined && { body: JSON.stringify(body) }),
+        ...privateNetworkOptions(this.url),
+      });
+    } catch (error) {
+      if (callerSignal?.aborted) throw error;
+      throw new ApiError('unreachable', 'The event store did not answer.');
+    }
+    if (response.ok) return response;
+    throw problemError(await response.json().catch(() => null), response.status);
+  }
+}
+
+function problemError(problem: Partial<Problem> | null, status: number): ApiError {
+  const type = typeof problem?.type === 'string' ? problem.type : '';
+  const name = type.startsWith(PROBLEMS) ? type.slice(PROBLEMS.length) : undefined;
+  const message = problem?.detail ?? problem?.title ?? `The server answered with status ${status}.`;
+  return new ApiError('refused', message, problem?.status ?? status, name);
+}
+
+/**
+ * Chrome lets an https page call http on the own machine or network only if the
+ * request says so. The user is then asked for permission.
+ * https://developer.chrome.com/blog/local-network-access
+ */
+export function privateNetworkOptions(
+  url: string,
+  pageProtocol: string | undefined = globalThis.location?.protocol,
+): { targetAddressSpace?: 'loopback' | 'local' } {
+  const target = new URL(url);
+  const space = addressSpace(target);
+  if (pageProtocol !== 'https:' || target.protocol !== 'http:' || space === 'public') return {};
+  return { targetAddressSpace: space };
+}
