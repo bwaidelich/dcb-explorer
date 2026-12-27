@@ -1,35 +1,6 @@
-import { expect, test as base, type Page } from '@playwright/test';
 import { sampleEvents } from '../spec/conformance/src/sample-events.js';
-import { eventsOf, startMemoryServer, type MemoryServer } from '../tests/memory-server';
-
-type Start = (options?: Record<string, unknown>) => Promise<MemoryServer>;
-
-const test = base.extend<{ start: Start }>({
-  start: async ({ page }, use) => {
-    const problems: string[] = [];
-    page.on('pageerror', (error) => problems.push(error.message));
-    page.on('console', (message) => {
-      if (/Content Security Policy|svelte/i.test(message.text())) problems.push(message.text());
-    });
-    const servers: MemoryServer[] = [];
-    await use(async (options = {}) => {
-      const server = await startMemoryServer({ allowedOrigins: ['http://localhost:4173'], ...options });
-      servers.push(server);
-      return server;
-    });
-    await Promise.all(servers.map((server) => server.close()));
-    expect(problems).toEqual([]);
-  },
-});
-
-async function connect(page: Page, url: string, token = '') {
-  await page.goto('/');
-  await page.getByLabel('Address').fill(url);
-  await page.getByLabel('Token').fill(token);
-  await page.getByRole('button', { name: 'Connect' }).click();
-}
-const rows = (page: Page) => page.locator('tbody tr');
-const details = (page: Page) => page.getByLabel('Event details');
+import { eventsOf } from '../tests/memory-server';
+import { connect, details, expect, rows, test } from './fixtures';
 
 test('lists the sample events, newest first, and shows every kind of data', async ({ page, start }) => {
   const { url } = await start({ events: sampleEvents });
@@ -104,7 +75,7 @@ test('does not interpret events as HTML', async ({ page, start }) => {
   const html = '<img src=x onerror="document.title=1">';
   const { url } = await start({ events: [{ type: html, tags: [html], data: html, contentType: 'text/html' }] });
   await connect(page, url);
-  await rows(page).click();
+  await rows(page).locator('td').first().click();
   await expect(details(page).locator('pre')).toHaveText(html);
   await expect(page.locator('main img')).toHaveCount(0);
 });

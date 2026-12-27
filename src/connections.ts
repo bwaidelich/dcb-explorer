@@ -1,3 +1,5 @@
+import { attempt, load } from './storage';
+
 /** Stores somebody has connected to, latest first. Tokens are kept for the browser tab only. */
 export interface Connection {
   url: string;
@@ -9,17 +11,8 @@ const CURRENT = 'dcb-explorer.current';
 const TOKEN = 'dcb-explorer.token:';
 const MAX = 8;
 
-// Storage can be switched off or full. The explorer then just forgets.
-function attempt<T>(action: () => T, fallback: T): T {
-  try {
-    return action();
-  } catch {
-    return fallback;
-  }
-}
-
 export function recentConnections(): Connection[] {
-  const saved: unknown = attempt(() => JSON.parse(localStorage.getItem(RECENT) ?? '[]'), []);
+  const saved = load(RECENT);
   if (!Array.isArray(saved)) return [];
   return saved.filter((entry) => typeof entry?.url === 'string' && typeof entry.store === 'string');
 }
