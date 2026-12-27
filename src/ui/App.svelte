@@ -4,9 +4,10 @@
   import Connect from './Connect.svelte';
   import Events from './Events.svelte';
   import Logo from './Logo.svelte';
+  import StoreMenu from './StoreMenu.svelte';
 
   let connection = $state.raw<{ client: StoreClient; info: StoreInfo } | null>(null);
-  let restoring = $state(currentUrl() !== null);
+  let restoring = $state(false);
   let failed = $state.raw<{ url: string; error: ApiError } | null>(null);
 
   async function connect(url: string, token: string | null): Promise<void> {
@@ -19,9 +20,9 @@
     connection = { client, info };
   }
 
-  async function restore(): Promise<void> {
-    const url = currentUrl();
-    if (url === null) return;
+  async function open(url: string): Promise<void> {
+    connection = null;
+    restoring = true;
     try {
       await connect(url, tokenOf(url));
     } catch (error) {
@@ -31,7 +32,8 @@
       restoring = false;
     }
   }
-  void restore();
+  const current = currentUrl();
+  if (current !== null) void open(current);
 
   function change(): void {
     disconnect();
@@ -46,13 +48,8 @@
   <div class="brand"><Logo /> DCB Explorer</div>
   {#if connection}
     {const { client, info } = $derived(connection)}
-    <div class="store">
-      <b>{info.store}</b>
-      <span class="mono muted">{client.url}</span>
-      {#if info.server && info.server !== info.store}<span class="muted">via {info.server}</span>{/if}
-    </div>
     <span class="spacer"></span>
-    <button class="btn" onclick={change}>Change store</button>
+    <StoreMenu url={client.url} {info} {open} {change} />
   {/if}
 </header>
 

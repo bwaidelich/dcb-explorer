@@ -15,9 +15,17 @@ type Problem = Schemas['Problem'];
 export interface StoreInfo {
   version: string;
   store: string;
+  storeVersion: string | null;
   server: string | null;
+  serverVersion: string | null;
   readBackwards: boolean;
   subscribe: boolean;
+  /** Everything the server says it supports or not, also what the explorer does not know. */
+  capabilities: Record<string, boolean>;
+  /** The most events in one answer. */
+  pageSize: number | null;
+  /** The most bytes in one request. */
+  requestBytes: number | null;
 }
 
 const PROBLEMS = 'https://dcb.events/http-api/problems/';
@@ -53,6 +61,8 @@ export class ApiError extends Error {
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+const textOf = (value: unknown) => (typeof value === 'string' ? value : null);
+const numberOf = (value: unknown) => (typeof value === 'number' ? value : null);
 
 /** Reads from an event store via the DCB HTTP API. It never writes. */
 export class StoreClient {
@@ -66,14 +76,21 @@ export class StoreClient {
     if (!isObject(info) || info.protocol !== 'dcb-http-api' || !isObject(info.store) || !isObject(info.capabilities)) {
       throw new ApiError('unexpected', 'This address does not offer the DCB HTTP API.');
     }
-    const { version, store, server, capabilities } = info;
+    const { version, store, server, capabilities, limits } = info;
     return {
       version: String(version),
       store: String(store.name),
+      storeVersion: textOf(store.version),
       // Servers from before 27 December 2026 do not send it.
       server: isObject(server) ? String(server.name) : null,
+      serverVersion: isObject(server) ? textOf(server.version) : null,
       readBackwards: capabilities.readBackwards === true,
       subscribe: capabilities.subscribe === true,
+      capabilities: Object.fromEntries(
+        Object.entries(capabilities).filter((entry): entry is [string, boolean] => typeof entry[1] === 'boolean'),
+      ),
+      pageSize: isObject(limits) ? numberOf(limits.pageSize) : null,
+      requestBytes: isObject(limits) ? numberOf(limits.requestBytes) : null,
     };
   }
 

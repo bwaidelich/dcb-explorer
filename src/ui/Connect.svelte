@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { addressSpace, parseStoreUrl } from '../api/address';
   import { ApiError } from '../api/client';
+  import { networkPermission } from '../api/permission';
   import { forgetConnection, recentConnections, tokenOf } from '../connections';
 
   interface Props {
@@ -17,7 +19,12 @@
   let failure = $state.raw<{ url: string; error: ApiError } | null>(initial);
   let invalid = $state<string | null>(null);
   let connecting = $state(false);
+  let permission = $state<PermissionState | null>(null);
   let recent = $state.raw(recentConnections());
+
+  onMount(async () => {
+    if (initial) permission = await networkPermission(initial.url);
+  });
 
   async function submit(): Promise<void> {
     invalid = null;
@@ -30,10 +37,12 @@
       return;
     }
     connecting = true;
+    permission = await networkPermission(url);
     try {
       await connect(url, token.trim() || null);
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
+      permission = await networkPermission(url);
       failure = { url, error };
     } finally {
       connecting = false;
@@ -74,11 +83,22 @@
 
     <button class="btn primary" disabled={connecting}>{connecting ? 'Connecting…' : 'Connect'}</button>
 
+    {#if connecting && permission === 'prompt'}
+      <p role="status">Your browser asks whether this page may access your device or network. Allow it to connect to the store.</p>
+    {/if}
+
     {#if failure}
       {const { url, error } = $derived(failure)}
       <div class="notice" role="alert">
         <b>{error.message}</b>
-        {#if error.kind === 'unreachable'}
+        {#if error.kind === 'unreachable' && permission === 'denied'}
+          <p>
+            Your browser does not let this page access your device or network. Allow it in the settings for this site,
+            next to the address of this page, and connect again.
+          </p>
+        {:else if error.kind === 'unreachable' && permission === 'prompt'}
+          <p>Your browser still waits for you to allow access to your device or network. Connect again and allow it.</p>
+        {:else if error.kind === 'unreachable'}
           <p>The browser does not say why. Check in this order:</p>
           <ol>
             <li>Is the server running at <span class="mono">{url}</span>?</li>

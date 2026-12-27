@@ -91,7 +91,8 @@ test('asks for a token and keeps it out of permanent storage', async ({ page, st
 
   await page.reload();
   await expect(rows(page)).toHaveCount(1);
-  await page.getByRole('button', { name: 'Change store' }).click();
+  await page.getByRole('banner').getByRole('button').first().click();
+  await page.getByRole('button', { name: 'Other address…' }).click();
   await expect(page.getByRole('heading', { name: 'Connect' })).toBeVisible();
 });
 
