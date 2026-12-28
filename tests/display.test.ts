@@ -31,6 +31,8 @@ test.each([
 test('shows a value for each tag', () => {
   expect(displaysOf(projection('integer = 0', 'tag'))[0]).toBe('bars');
   expect(displaysOf(projection('Status = Open', 'tag'))).toEqual(['table', 'groups', 'one', 'json']);
+  expect(displaysOf(projection('integer = 0', 'tag'))).toContain('trends');
+  expect(displaysOf(projection('string[] = []', 'tag'))).not.toContain('trends');
   expect(displaysOf(projection('Course = null', 'tag'))).toEqual(['table', 'one', 'json']);
   expect(projection('Course = null').value.fields).toEqual(['id', 'capacity']);
 });

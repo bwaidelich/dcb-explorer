@@ -48,9 +48,7 @@ export function binsOf(amounts: readonly number[]): Bin[] {
   if (!total) return [];
   const { lowest, highest } = total;
   const whole = amounts.every(Number.isInteger);
-  const rough = (highest - lowest) / 6 || 1;
-  const power = 10 ** Math.floor(Math.log10(rough));
-  const round = [1, 2, 5, 10].find((factor) => factor * power >= rough)! * power;
+  const round = roundWidth((highest - lowest) / 6 || 1);
   const width = whole ? Math.max(1, round) : round;
   const first = Math.floor(lowest / width);
   const bins = Array.from({ length: Math.floor(highest / width) - first + 1 }, (_, index) => ({
@@ -60,6 +58,22 @@ export function binsOf(amounts: readonly number[]): Bin[] {
   }));
   for (const amount of amounts) bins[Math.min(Math.floor(amount / width) - first, bins.length - 1)]!.count++;
   return bins;
+}
+
+/** Between two and six round values that enclose the others. Zero is among them, unless it is far away. */
+export function ticksOf(lowest: number, highest: number): number[] {
+  const far = lowest > 0 ? lowest > highest * 0.6 : highest < lowest * 0.6;
+  const [low, high] = far && lowest !== highest ? [lowest, highest] : [Math.min(lowest, 0), Math.max(highest, 0)];
+  const width = roundWidth((high - low) / 3 || 1);
+  const first = Math.floor(exact(low / width));
+  const last = Math.max(Math.ceil(exact(high / width)), first + 1);
+  return Array.from({ length: last - first + 1 }, (_, index) => exact((first + index) * width));
+}
+
+/** The next larger 1, 2 or 5 with zeros. */
+function roundWidth(rough: number): number {
+  const power = 10 ** Math.floor(Math.log10(rough));
+  return [1, 2, 5, 10].find((factor) => factor * power >= rough * (1 - 1e-9))! * power;
 }
 
 /** 0.30000000000000004 as 0.3. */

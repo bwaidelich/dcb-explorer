@@ -63,7 +63,7 @@ export class Dashboard {
   }
 
   change(id: string, source: string, display: Display | null = null): boolean {
-    const same = this.widgets.find((widget) => widget.id === id && widget.source === source && !widget.broken);
+    const same = this.widgets.find((widget) => widget.id === id && widget.source === source && !widget.broken && (!display || widget.canShow(display.type)));
     if (same) {
       same.display = display;
       return this.saveSources();
@@ -83,7 +83,8 @@ export class Dashboard {
 
   /** What a widget would show for the oldest events, and whether these are all. */
   async preview(source: string, signal: AbortSignal): Promise<{ widget: Widget; complete: boolean }> {
-    const widget = new Widget('preview', source);
+    // With everything that any display needs.
+    const widget = new Widget('preview', source, { type: 'trends' });
     const query = queryOf([widget]);
     if (!query) return { widget, complete: true };
     let after: Position | null = null;

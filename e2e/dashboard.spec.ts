@@ -130,7 +130,7 @@ test('shows a value in the way that was chosen', async ({ page, start }) => {
 
   const preview = page.getByRole('region', { name: 'Preview' });
   const choice = page.getByRole('group', { name: 'Show as' });
-  await expect(choice.getByRole('button')).toHaveText(['Number with trend', 'Number', 'Goal', 'JSON']);
+  await expect(choice.getByRole('button')).toHaveText(['Number with trend', 'Number', 'Line chart', 'Change per day', 'Goal', 'JSON']);
   await expect(preview.locator('.big')).toHaveText('100');
   await choice.getByRole('button', { name: 'Goal' }).click();
   await page.getByLabel('Goal', { exact: true }).fill('200');
@@ -181,4 +181,77 @@ test('shows lists, records and answers', async ({ page, start }) => {
   await page.getByRole('button', { name: 'Date and age' }).click();
   await page.getByRole('button', { name: 'Add widget' }).click();
   await expect(widget(page, 'Since').locator('time')).toHaveText(/ago$/);
+});
+
+/** The memory server records everything now, so the times are put in on the way: one day for each event, or none at all. */
+async function recordDaily(page: Page, count: number, known = true) {
+  await page.route('**/read', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    for (const event of body.events) {
+      const { position } = event;
+      const index = Number(/\d+/.exec(position)![0]);
+      if (known) event.recordedAt = new Date(Date.now() - (count - index) * 86_400_000).toISOString();
+      else delete event.recordedAt;
+    }
+    await route.fulfill({ response, json: body });
+  });
+}
+const totalCapacity = 'untagged projection Total: integer = 0 {\n  on CourseDefined => increment event.data.capacity\n}';
+
+test('shows how a value changed over time', async ({ page, start }) => {
+  const server = await start({ events: [course('c1', 10), course('c2', 25), course('c3', 5), course('c4', 60)] });
+  await recordDaily(page, 4);
+  await connect(page, server.url);
+  await page.getByRole('link', { name: 'Dashboard' }).click();
+  const total = widget(page, 'Total');
+  const show = async (name: string) => {
+    await total.getByRole('button', { name: 'Edit' }).click();
+    await page.getByRole('button', { name, exact: true }).click();
+    await page.getByRole('button', { name: 'Save' }).click();
+  };
+  await add(page, totalCapacity);
+
+  await show('Line chart');
+  await expect(total.getByRole('img')).toHaveAttribute('aria-label', 'From 10 to 100');
+  await expect(total.locator('.reading')).toHaveText(/^100\s+now$/);
+  await total.locator('.hover').hover({ position: { x: 2, y: 20 } });
+  await expect(total.locator('.reading b')).toHaveText('10');
+  await show('Change per day');
+  await expect(total.getByRole('img')).toHaveAttribute('aria-label', /: 0, .+: \+10, .+: \+25, .+: \+5, .+: \+60/);
+
+  const latest = widget(page, 'Latest');
+  await add(page, 'untagged projection Latest: string = null {\n  on CourseDefined => set event.data.name\n}');
+  await latest.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Recent values' }).click();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(latest.getByRole('listitem').first()).toHaveText(/^Course c4/);
+  await expect(latest.getByRole('listitem').last()).toHaveText(/^Course c1\s*[34] d ago$/);
+  await server.appendEvents([course('c5', 1)]);
+  await expect(latest.getByRole('listitem').first()).toHaveText(/^Course c5\s*just now$/);
+
+  // Needs what was not kept before, so it is read again.
+  const capacity = widget(page, 'Capacity');
+  await add(page, perCourse);
+  await capacity.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Trend per tag' }).click();
+  await expect(page.getByRole('region', { name: 'Preview' }).locator('svg')).toHaveCount(5);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(capacity.locator('svg')).toHaveCount(5);
+  await expect(capacity.getByRole('listitem').first()).toHaveText(/^c4\s*60\s*$/);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('says that there are no days without times', async ({ page, start }) => {
+  const { url } = await start({ events });
+  await recordDaily(page, 5, false);
+  await connect(page, url);
+  await page.getByRole('link', { name: 'Dashboard' }).click();
+  await page.getByRole('button', { name: 'New widget' }).click();
+  await source(page).fill(totalCapacity);
+  await page.getByRole('button', { name: 'Change per day' }).click();
+  await expect(page.getByText('This store does not say when it recorded an event')).toBeVisible();
+  await page.getByRole('button', { name: 'Line chart' }).click();
+  await expect(page.getByText('First change')).toBeVisible();
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });

@@ -1,14 +1,25 @@
 import { EvaluationError, type ResumableFold, type StoredEvent } from 'virtual:playground';
 import type { Position, SequencedEvent } from '../api/client';
-import type { Display } from './display';
+import type { Display, DisplayType } from './display';
 import { Projection, ProjectionError, type Schemas } from './projection';
+import { addChange, dayOf, Track, type DayChange, type Point, type TrackState } from './track';
 
 const HISTORY = 80;
+const COURSE = 200;
+const TAG_COURSE = 24;
+const RECENT = 20;
+/** More than are shown, because the last ones may be some time ago. */
+const DAYS = 31;
+
+/** A value, and when it was reached. The time is `null` if the store does not keep it. */
+export type Recent = [value: unknown, at: number | null];
 
 export interface Row {
   /** One value for each tag of the projection. */
   key: string[];
   value: unknown;
+  /** The course of its number, if the widget keeps it. */
+  course?: number[];
 }
 
 /** What to resume from, so that only newer events have to be read. */
@@ -20,7 +31,12 @@ export interface Snapshot {
   mark: Mark;
   events: number;
   history: number[];
-  groups: [key: string[], state: unknown[]][];
+  course: TrackState;
+  days: DayChange[];
+  recent: Recent[];
+  /** Whether the groups have a course. */
+  tagCourses: boolean;
+  groups: [key: string[], state: unknown[], course?: TrackState][];
 }
 
 /** An event that was read. If it is not the same later, the store is another one. */
@@ -34,6 +50,7 @@ interface Group {
   fold: ResumableFold;
   state: unknown[];
   value: unknown;
+  course: Track | null;
 }
 
 /**
@@ -60,10 +77,21 @@ export class Widget {
   events = $state(0);
   /** The latest values of a number without tags. */
   history = $state.raw<number[]>([]);
+  /** All of its values, in a limited number of points. */
+  course = $state.raw<Point[]>([]);
+  /** By how much it changed on the latest days, if the store keeps times. */
+  days = $state.raw<DayChange[]>([]);
+  /** The latest different values without tags. */
+  recent = $state.raw<Recent[]>([]);
 
   private groups = new Map<string, Group>();
   private read = 0;
   private numbers: number[] = [];
+  private track = new Track(COURSE);
+  private dayChanges: DayChange[] = [];
+  private values: Recent[] = [];
+  /** The course for each tag takes space, so it is kept only if it is shown. */
+  private readonly tagCourses: boolean;
 
   constructor(
     readonly id: string,
@@ -72,6 +100,7 @@ export class Widget {
     snapshot?: Snapshot,
   ) {
     this.display = display;
+    this.tagCourses = display?.type === 'trends';
     try {
       this.projection = new Projection(source, snapshot?.schemas);
     } catch (error) {
@@ -80,7 +109,7 @@ export class Widget {
       this.problem = error.message;
       return;
     }
-    if (snapshot) this.restore(snapshot);
+    if (snapshot && (snapshot.tagCourses || !this.tagCourses)) this.restore(snapshot);
     else if (this.projection.parameters.length === 0) this.group([]);
     this.publish();
   }
@@ -89,15 +118,22 @@ export class Widget {
     return this.problem !== null;
   }
 
-  apply({ position, event }: SequencedEvent, data: unknown): void {
+  /** Whether it has what this display needs. If not, its events have to be read again. */
+  canShow(type: DisplayType): boolean {
+    return type !== 'trends' || this.tagCourses;
+  }
+
+  apply({ position, recordedAt, event }: SequencedEvent, data: unknown): void {
     if (!this.projection || this.broken || !this.projection.types.includes(event.type)) return;
+    const time = recordedAt === undefined ? NaN : Date.parse(recordedAt);
+    const at = Number.isNaN(time) ? null : time;
     const stored: StoredEvent = { type: event.type, data, tags: event.tags };
     try {
       for (const key of this.projection.valuesOf(event.tags)) {
         const group = this.group(key);
         group.state = group.fold.step(group.state, stored);
         const value = group.fold.value(group.state);
-        if (key.length === 0 && typeof value === 'number' && value !== group.value) this.numbers.push(value);
+        if (value !== group.value) this.note(group, value, at);
         group.value = value;
       }
     } catch (error) {
@@ -105,17 +141,35 @@ export class Widget {
       this.problem = `Stopped at the event ${position}. ${error.message}`;
       return;
     }
-    this.numbers = this.numbers.slice(-HISTORY);
     this.read++;
     this.mark = { position, hash: hashOf(event) };
+  }
+
+  /** Keeps the course of the values. */
+  private note(group: Group, value: unknown, at: number | null): void {
+    if (typeof value === 'object' && value !== null) return;
+    if (typeof value === 'number') group.course?.add(value, at);
+    if (group.key.length > 0) return;
+    this.values = [...this.values.slice(1 - RECENT), [value, at]];
+    if (typeof value !== 'number') return;
+    this.numbers = [...this.numbers.slice(1 - HISTORY), value];
+    this.track.add(value, at);
+    if (at !== null) this.dayChanges = addChange(this.dayChanges, dayOf(at), value - (typeof group.value === 'number' ? group.value : 0), DAYS);
   }
 
   /** Shows what was applied. */
   publish(): void {
     if (this.events === this.read && this.rows.length > 0) return;
-    this.rows = [...this.groups.values()].map(({ key, value }) => ({ key, value }));
+    this.rows = [...this.groups.values()].map(({ key, value, course }) => ({
+      key,
+      value,
+      ...(course && { course: course.all().map(([value]) => value) }),
+    }));
     this.events = this.read;
     this.history = this.numbers;
+    this.course = this.track.all();
+    this.days = this.dayChanges;
+    this.recent = this.values;
   }
 
   /** `null` if there is nothing worth keeping. */
@@ -129,20 +183,28 @@ export class Widget {
       mark: this.mark,
       events: this.read,
       history: this.numbers,
-      groups: [...this.groups.values()].map(({ key, state }) => [key, state]),
+      course: this.track.state(),
+      days: this.dayChanges,
+      recent: this.values,
+      tagCourses: this.tagCourses,
+      groups: [...this.groups.values()].map(({ key, state, course }) => (course ? [key, state, course.state()] : [key, state])),
     };
   }
 
-  private restore({ cursor, ahead, mark, events, history, groups }: Snapshot): void {
+  private restore({ cursor, ahead, mark, events, history, course, days, recent, groups }: Snapshot): void {
     this.cursor = cursor;
     this.ahead = new Set(ahead);
     this.mark = mark;
     this.read = events;
     this.numbers = history;
-    for (const [key, state] of groups) {
+    this.track = new Track(COURSE, course);
+    this.dayChanges = days;
+    this.values = recent;
+    for (const [key, state, course] of groups) {
       const group = this.group(key);
       group.state = state;
       group.value = group.fold.value(state);
+      if (group.course) group.course = new Track(TAG_COURSE, course);
     }
   }
 
@@ -151,7 +213,7 @@ export class Widget {
     let group = this.groups.get(id);
     if (!group) {
       const fold = this.projection!.fold(key);
-      group = { key, fold, state: fold.start, value: fold.value(fold.start) };
+      group = { key, fold, state: fold.start, value: fold.value(fold.start), course: this.tagCourses && key.length > 0 ? new Track(TAG_COURSE) : null };
       this.groups.set(id, group);
     }
     return group;

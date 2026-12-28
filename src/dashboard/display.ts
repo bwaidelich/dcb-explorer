@@ -2,10 +2,10 @@ import type { Projection } from './projection';
 
 /** How a widget can show its value. The names are saved, so they have to stay. */
 export type DisplayType =
-  | 'number' | 'trend' | 'goal'
-  | 'text' | 'yes-no' | 'date'
+  | 'number' | 'trend' | 'line' | 'per-day' | 'goal'
+  | 'text' | 'recent' | 'yes-no' | 'date'
   | 'count' | 'items' | 'list' | 'table' | 'fields' | 'json'
-  | 'bars' | 'total' | 'share' | 'distribution' | 'one' | 'groups';
+  | 'bars' | 'total' | 'share' | 'distribution' | 'trends' | 'one' | 'groups';
 
 export interface Display {
   type: DisplayType;
@@ -20,13 +20,13 @@ export const DEFAULT_GOAL = 100;
 /** The displays that fit the value of a projection. The first one is the default. */
 export function displaysOf({ grouped, value: { kind, list } }: Pick<Projection, 'grouped' | 'value'>): DisplayType[] {
   if (grouped) {
-    if (list || kind === 'number') return ['bars', 'table', 'total', 'share', 'distribution', 'one', 'json'];
+    if (list || kind === 'number') return ['bars', 'table', 'total', 'share', 'distribution', ...(list ? [] : ['trends' as const]), 'one', 'json'];
     return kind === 'record' ? ['table', 'one', 'json'] : ['table', 'groups', 'one', 'json'];
   }
   if (list) return kind === 'record' ? ['table', 'count', 'list', 'json'] : ['items', 'count', 'list', 'json'];
-  if (kind === 'number') return ['trend', 'number', 'goal', 'json'];
-  if (kind === 'boolean') return ['yes-no', 'json'];
-  return kind === 'record' ? ['fields', 'json'] : ['text', 'date', 'json'];
+  if (kind === 'number') return ['trend', 'number', 'line', 'per-day', 'goal', 'json'];
+  if (kind === 'boolean') return ['yes-no', 'recent', 'json'];
+  return kind === 'record' ? ['fields', 'json'] : ['text', 'recent', 'date', 'json'];
 }
 
 /** The chosen display, or the default if it does not fit, for example after the projection was changed. */

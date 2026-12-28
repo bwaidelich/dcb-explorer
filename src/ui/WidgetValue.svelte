@@ -5,10 +5,13 @@
   import Age from './Age.svelte';
   import { amount, shown } from './value';
   import WidgetBars from './WidgetBars.svelte';
+  import WidgetDays from './WidgetDays.svelte';
   import WidgetDistribution from './WidgetDistribution.svelte';
+  import WidgetLine from './WidgetLine.svelte';
   import WidgetShare from './WidgetShare.svelte';
   import WidgetTable from './WidgetTable.svelte';
   import WidgetTotal from './WidgetTotal.svelte';
+  import WidgetTrends from './WidgetTrends.svelte';
 
   let { widget, display }: { widget: Widget; display: Display } = $props();
 
@@ -72,6 +75,8 @@
   <WidgetShare rows={amounts} />
 {:else if display.type === 'distribution'}
   <WidgetDistribution amounts={amounts.map(({ amount }) => amount)} {names} />
+{:else if display.type === 'trends'}
+  <WidgetTrends rows={widget.rows.map(({ key, value, course = [] }) => ({ name: nameOf(key), value, course }))} {names} />
 {:else if display.type === 'one'}
   {const found = $derived(rows.find(({ name }) => name === display.tag))}
   {#if display.tag}<div class="chips"><span class="chip mono">{display.tag}</span></div>{/if}
@@ -119,6 +124,19 @@
     </svg>
     {shown(value)}
   </div>
+{:else if display.type === 'line' && widget.course.length > 0}
+  <WidgetLine points={widget.course} />
+{:else if display.type === 'per-day' && widget.days.length > 0}
+  <WidgetDays days={widget.days} />
+{:else if display.type === 'per-day' && widget.recent.length > 0}
+  <p class="muted">This store does not say when it recorded an event, so the changes belong to no day.</p>
+{:else if display.type === 'recent' && widget.recent.length > 0}
+  <ol class="elements latest">
+    {#each widget.recent.toReversed().slice(0, limit) as [value, at]}
+      <li><span>{shown(value)}</span>{#if at !== null}<span class="muted"><Age at={new Date(at).toISOString()} /></span>{/if}</li>
+    {/each}
+  </ol>
+  {@render more(widget.recent.length)}
 {:else if display.type === 'date' && isDate(value)}
   <div class="big text"><Age at={value} /></div>
   <div class="muted">{new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</div>

@@ -47,12 +47,13 @@
   let display = $derived(read.projection && displayFor(read.projection, picked));
   let shown = $state.raw<{ widget: Widget; complete: boolean } | 'failed' | null>(null);
   // The one that is edited has all its values already.
-  let example = $derived(widget && !widget.broken && widget.source === text ? { widget, complete: true } : shown);
+  let complete = $derived(widget !== null && !widget.broken && widget.source === text && (!display || widget.canShow(display.type)));
+  let example = $derived(widget && complete ? { widget, complete: true } : shown);
 
   $effect(() => {
     const source = text;
     shown = null;
-    if (!read.projection || widget?.source === source) return;
+    if (!read.projection || complete) return;
     const abort = new AbortController();
     const timer = setTimeout(async () => {
       const result = await preview(source, abort.signal).catch(() => 'failed' as const);

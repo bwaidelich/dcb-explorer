@@ -17,7 +17,7 @@
   let projection = $derived(widget.projection);
   let display = $derived(projection && displayFor(projection, widget.display));
   /** Names and values side by side need space. */
-  let wide = $derived(display?.type === 'table' || display?.type === 'bars');
+  let wide = $derived(display?.type === 'table' || display?.type === 'bars' || display?.type === 'trends');
   /** `CourseCapacity` as "Course Capacity". */
   let title = $derived(projection?.name.replace(/(?<=\p{Ll})(?=\p{Lu})/gu, ' ') ?? 'Broken widget');
 </script>
