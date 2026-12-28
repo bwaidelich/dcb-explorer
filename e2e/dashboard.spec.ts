@@ -344,3 +344,17 @@ test.describe('with touch', () => {
     await expect(one.getByRole('button', { name: 'Remove', exact: true })).toBeHidden();
   });
 });
+
+test('helps to find a property within another one', async ({ page, start }) => {
+  const { url } = await start({ events: [{ type: 'ContractWasImported', tags: [], data: '{"contract":{"__type":"Lease"}}' }] });
+  await connect(page, url);
+  await page.getByRole('link', { name: 'Dashboard' }).click();
+  await page.getByRole('button', { name: 'New widget' }).click();
+  const source = (path: string) => `untagged projection Kind: string = null {\n  on ContractWasImported => set event.data.${path}\n}`;
+  await page.getByLabel('Projection').fill(source('__type'));
+  await expect(page.getByLabel('Preview')).toContainText('No ContractWasImported event has event.data.__type. There is event.data.contract.__type.');
+  await page.getByLabel('Projection').fill(source('contract.__type'));
+  await expect(page.getByLabel('Preview')).toContainText('Lease');
+  await page.getByRole('button', { name: 'Add widget' }).click();
+  await expect(page.getByRole('article', { name: 'Kind' })).toContainText('Lease');
+});

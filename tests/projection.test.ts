@@ -64,6 +64,36 @@ derived projection Left (tag courseId: CourseId): integer { Capacity(courseId) -
   expect(widget.rows).toEqual([{ key: ['c1'], value: 2 }]);
 });
 
+const contracts = (path: string) => `untagged projection Kind: string = null {
+  // event.data.a.b is no path here
+  on Imported => set event.data.${path}
+}`;
+
+test('reads a property within another one', () => {
+  const widget = new Widget('1', contracts('contract.__type'));
+  expect(widget.projection!.reads).toEqual([{ type: 'Imported', path: 'contract.__type' }]);
+  apply(widget, event('Imported', [], { contract: { __type: 'Lease' } }));
+  expect(widget.rows).toEqual([{ key: [], value: 'Lease' }]);
+  expect(widget.missing).toEqual([]);
+
+  const sum = new Widget('2', 'untagged projection Sum: integer = 0 { on Paid => increment event.data.price.net.cents }');
+  apply(sum, event('Paid', [], { price: { net: { cents: 5 } } }), event('Paid', [], { price: { net: { cents: 7 } } }));
+  expect(sum.rows).toEqual([{ key: [], value: 12 }]);
+});
+
+test('says which property no event has, and where one of that name is', () => {
+  const widget = new Widget('1', contracts('__type'));
+  apply(widget, event('Imported', [], {}));
+  expect(widget.missing).toEqual([{ type: 'Imported', path: '__type', similar: null }]);
+  apply(widget, event('Imported', [], { contract: { __type: 'Lease' } }));
+  expect(widget.missing).toEqual([{ type: 'Imported', path: '__type', similar: 'contract.__type' }]);
+
+  const again = new Widget('1', widget.source, null, JSON.parse(JSON.stringify(widget.snapshot())));
+  expect(again.missing).toEqual(widget.missing);
+  apply(again, event('Imported', [], { __type: 'Sale' }), event('Imported', [], {}));
+  expect(again.missing).toEqual([]);
+});
+
 test('stops at an event it cannot read, and says which', () => {
   const widget = new Widget('1', 'untagged projection Sum: integer = 0 { on Paid => increment event.data.amount }');
   apply(widget, event('Paid', [], { amount: 2 }), event('Paid', [], { amount: 'much' }, 'p7'), event('Paid', [], { amount: 2 }));

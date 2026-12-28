@@ -82,6 +82,7 @@ projection CourseCapacity (tag courseId: CourseId): integer = 0 {
 ```
 
 - An `untagged projection` has one value for the whole store. A projection with a `tag` parameter has one for each tag, here for each course.
+- A property can lie within another one: `event.data.contract.type`. This is an addition of the explorer, the notation itself knows only `event.data.contract`. If no event has a property, the widget says so, and where it found one of that name.
 - **Show as** offers the displays that fit the type of the projection, for example a number, a trend, a table, shares or the raw JSON. The preview uses the first 1,000 events. A record that is declared with `record Course { … }` gets a column or line for each field.
 - A line chart has at most 200 points, so a short peak in a long history can be missing. **Change per day**, the time axis and the age of values need a store that says when it recorded an event (`recordedAt`).
 - Widgets can be moved by dragging their title, or with the button that appears on hover: drag it, or press the arrow keys. On touch devices **⋯** shows the buttons.

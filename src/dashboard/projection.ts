@@ -8,6 +8,7 @@ import {
   type ResumableFold,
   type TypeDefinition,
 } from 'virtual:playground';
+import { hidePaths, showPaths, type Read } from './paths';
 
 /** Says what is wrong with the source of a projection. */
 export class ProjectionError extends Error {}
@@ -47,11 +48,14 @@ export class Projection {
   /** The types of the events it reads. */
   readonly types: string[];
   readonly value: ValueType;
+  /** The properties of events it reads. */
+  readonly reads: Read[];
   private readonly collections: ReturnType<typeof parseModelSource>['collections'];
   private model: Model;
 
   constructor(source: string, learned: Schemas = {}) {
-    const { collections, diagnostics } = parseModelSource(source);
+    const { source: hidden, paths } = hidePaths(source);
+    const { collections, diagnostics } = parseModelSource(hidden);
     const problem = diagnostics.find(({ severity }) => severity === 'error');
     if (problem) throw new ProjectionError(`Line ${problem.line}: ${problem.message}`);
     const projections = collections['projection-definition'];
@@ -66,6 +70,7 @@ export class Projection {
     }
 
     this.name = name;
+    this.reads = Object.values(projections).flatMap((projection) => showPaths(projection, paths));
     this.collections = collections;
     const declared = collections['custom-type-definition'];
     this.parameters = projectionTagParams(shown).map(({ name, tagType }) => ({

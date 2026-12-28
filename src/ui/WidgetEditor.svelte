@@ -6,6 +6,7 @@
   import type { Catalog, Suggestion } from '../queries/catalog.svelte';
   import CodeInput from './CodeInput.svelte';
   import DisplayPicker from './DisplayPicker.svelte';
+  import MissingProperties from './MissingProperties.svelte';
   import SourceText from './SourceText.svelte';
   import WidgetValue from './WidgetValue.svelte';
 
@@ -166,6 +167,7 @@
               <div class="panel widget">
                 {#if example.widget.problem}<p class="problem">{example.widget.problem}</p>{/if}
                 <WidgetValue widget={example.widget} {display} />
+                <MissingProperties missing={example.widget.missing} />
               </div>
               {#if !example.complete}<p class="muted">From the first {example.widget.events.toLocaleString()} events. The widget reads them all.</p>{/if}
             {/if}

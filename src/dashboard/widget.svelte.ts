@@ -1,6 +1,7 @@
 import { EvaluationError, type ResumableFold, type StoredEvent } from 'virtual:playground';
 import type { Position, SequencedEvent } from '../api/client';
 import type { Display, DisplayType } from './display';
+import { similarPath, valueAt, withPaths } from './paths';
 import { Projection, ProjectionError, type Schemas } from './projection';
 import { addChange, dayOf, Track, type DayChange, type Point, type TrackState } from './track';
 
@@ -13,6 +14,14 @@ const DAYS = 31;
 
 /** A value, and when it was reached. The time is `null` if the store does not keep it. */
 export type Recent = [value: unknown, at: number | null];
+
+/** A property that no event of the type has had so far. */
+export interface Missing {
+  type: string;
+  path: string;
+  /** A property of that name elsewhere in the data. */
+  similar: string | null;
+}
 
 export interface Row {
   /** One value for each tag of the projection. */
@@ -34,6 +43,8 @@ export interface Snapshot {
   course: TrackState;
   days: DayChange[];
   recent: Recent[];
+  found: string[];
+  missing: Missing[];
   /** Whether the groups have a course. */
   tagCourses: boolean;
   groups: [key: string[], state: unknown[], course?: TrackState][];
@@ -83,6 +94,7 @@ export class Widget {
   days = $state.raw<DayChange[]>([]);
   /** The latest different values without tags. */
   recent = $state.raw<Recent[]>([]);
+  missing = $state.raw<Missing[]>([]);
 
   private groups = new Map<string, Group>();
   private read = 0;
@@ -90,6 +102,9 @@ export class Widget {
   private track = new Track(COURSE);
   private dayChanges: DayChange[] = [];
   private values: Recent[] = [];
+  /** The properties it reads that an event had, and those that none had. */
+  private readonly found = new Set<string>();
+  private readonly notFound = new Map<string, Missing>();
   /** The course for each tag takes space, so it is kept only if it is shown. */
   private readonly tagCourses: boolean;
 
@@ -127,7 +142,9 @@ export class Widget {
     if (!this.projection || this.broken || !this.projection.types.includes(event.type)) return;
     const time = recordedAt === undefined ? NaN : Date.parse(recordedAt);
     const at = Number.isNaN(time) ? null : time;
-    const stored: StoredEvent = { type: event.type, data, tags: event.tags };
+    this.look(event.type, data);
+    const paths = this.projection.reads.map(({ path }) => path);
+    const stored: StoredEvent = { type: event.type, data: withPaths(data, paths), tags: event.tags };
     try {
       for (const key of this.projection.valuesOf(event.tags)) {
         const group = this.group(key);
@@ -143,6 +160,18 @@ export class Widget {
     }
     this.read++;
     this.mark = { position, hash: hashOf(event) };
+  }
+
+  /** Notes which properties the event has. Without one, a value stays empty and nobody knows why. */
+  private look(type: string, data: unknown): void {
+    for (const read of this.projection!.reads) {
+      const key = `${read.type} ${read.path}`;
+      if (read.type !== type || this.found.has(key)) continue;
+      if (valueAt(data, read.path)) {
+        this.found.add(key);
+        this.notFound.delete(key);
+      } else if (!this.notFound.get(key)?.similar) this.notFound.set(key, { ...read, similar: similarPath(data, read.path) });
+    }
   }
 
   /** Keeps the course of the values. */
@@ -170,6 +199,7 @@ export class Widget {
     this.course = this.track.all();
     this.days = this.dayChanges;
     this.recent = this.values;
+    this.missing = [...this.notFound.values()];
   }
 
   /** `null` if there is nothing worth keeping. */
@@ -186,12 +216,14 @@ export class Widget {
       course: this.track.state(),
       days: this.dayChanges,
       recent: this.values,
+      found: [...this.found],
+      missing: [...this.notFound.values()],
       tagCourses: this.tagCourses,
       groups: [...this.groups.values()].map(({ key, state, course }) => (course ? [key, state, course.state()] : [key, state])),
     };
   }
 
-  private restore({ cursor, ahead, mark, events, history, course, days, recent, groups }: Snapshot): void {
+  private restore({ cursor, ahead, mark, events, history, course, days, recent, found, missing, groups }: Snapshot): void {
     this.cursor = cursor;
     this.ahead = new Set(ahead);
     this.mark = mark;
@@ -200,6 +232,8 @@ export class Widget {
     this.track = new Track(COURSE, course);
     this.dayChanges = days;
     this.values = recent;
+    for (const key of found) this.found.add(key);
+    for (const one of missing) this.notFound.set(`${one.type} ${one.path}`, one);
     for (const [key, state, course] of groups) {
       const group = this.group(key);
       group.state = state;

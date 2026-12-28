@@ -1,6 +1,7 @@
 <script lang="ts">
   import { displayFor } from '../dashboard/display';
   import type { Widget } from '../dashboard/widget.svelte';
+  import MissingProperties from './MissingProperties.svelte';
   import WidgetValue from './WidgetValue.svelte';
 
   interface Props {
@@ -58,6 +59,7 @@
   {#if widget.problem}<p class="problem" role="alert">{widget.problem}</p>{/if}
   {#if projection}
     <WidgetValue {widget} display={display!} />
+    <MissingProperties missing={widget.missing} />
 
     <div class="foot">
       {#if widget.phase === 'reading' && !widget.problem}
