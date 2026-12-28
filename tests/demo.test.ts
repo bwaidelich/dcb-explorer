@@ -29,10 +29,10 @@ test('reads backwards, and what a query matches', async () => {
   const events = await all(client);
   expect(await all(client, true)).toEqual([...events].reverse());
 
-  const query = { items: [{ types: ['CourseDefined'], tags: ['course:c1'] }, { types: ['StudentRegistered'] }] };
+  const query = { items: [{ types: ['CourseDefined'], tags: ['course:event-sourcing'] }, { types: ['StudentRegistered'] }] };
   const { events: found } = await client.read({ query, limit: 5 });
   expect(found).toEqual(
-    events.filter(({ event }) => event.type === 'StudentRegistered' || (event.type === 'CourseDefined' && event.tags.includes('course:c1'))).slice(0, 5),
+    events.filter(({ event }) => event.type === 'StudentRegistered' || (event.type === 'CourseDefined' && event.tags.includes('course:event-sourcing'))).slice(0, 5),
   );
   await expect(client.read({ after: 'x' })).rejects.toMatchObject({ kind: 'refused' });
 });

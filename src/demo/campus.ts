@@ -36,8 +36,9 @@ export class Campus {
   }
 
   private defineCourse(): Event {
-    const course = { id: `c${this.courses.length + 1}`, capacity: 5 * this.between(3, 8), students: new Set<string>() };
     const title = TITLES[this.courses.length]!;
+    const id = title.toLowerCase().replaceAll(' ', '-');
+    const course = { id, capacity: 5 * this.between(3, 8), students: new Set<string>() };
     this.courses.push(course);
     return event('CourseDefined', [`course:${course.id}`], { courseId: course.id, title, capacity: course.capacity });
   }
