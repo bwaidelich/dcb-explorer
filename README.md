@@ -21,6 +21,8 @@ npm run dev             # in a second terminal
 
 Open http://localhost:5173 and connect to `http://127.0.0.1:8080`.
 
+Or connect to nothing and choose **Open the demo**: made up events that live in the browser, with a dashboard. A new event appears every few seconds, and a reload starts over.
+
 ## Connect to your own store
 
 The server has to allow the page the explorer is opened from:
@@ -31,6 +33,28 @@ The server has to allow the page the explorer is opened from:
 If the server requires a token, the explorer keeps it for the browser tab only.
 
 If the explorer itself is served via https, Chrome and Firefox ask for permission before it may reach a store on your own machine or network. Safari is expected to block such a store unless it has https, too.
+
+## Host it
+
+`npm run build` writes the page to `dist`. Any web server can deliver these files, at the root of a domain or below a path such as `/dcb-explorer/`. The address has to end with a slash, and most servers redirect to it.
+
+- **For everybody:** visitors enter the address of a store that their browser can reach, or open the demo. That store has to allow the origin of the page, such as `https://example.com`, without a path.
+- **For your own store:** set its address in `config.json`, beside `index.html`. The explorer then connects without asking, and offers neither other stores nor the demo.
+
+  ```json
+  { "store": "https://events.example.com" }
+  ```
+
+  A path such as `"/api"` or `"../"` is relative to the page. If the explorer and the store share an origin, the store has to allow nothing. If the store requires a token, everybody is asked for it. `config.json` has no place for a token, because everybody who opens the page can read that file.
+
+With SSH access to the server, this uploads the build and leaves a `config.json` there alone:
+
+```bash
+npm run build
+rsync -a --delete --exclude config.json dist/ you@example.com:path/to/dcb-explorer/
+```
+
+`--delete` removes everything else in that directory, so give the explorer its own. Other pages of the same origin can read what the explorer keeps in the browser, so host it only next to pages you trust.
 
 ## Queries
 
@@ -89,6 +113,7 @@ Events themselves are not kept. Forgetting a store removes the values of its wid
 - `src/api`: client of the DCB HTTP API
 - `src/feed`: the list of events, live updates, event data
 - `src/queries`: queries, saved ones, suggestions
+- `src/demo`: the event store of the demo
 - `src/ui`: components and styles
 
 Positions are opaque in the DCB HTTP API. The explorer never parses, orders or calculates with them.

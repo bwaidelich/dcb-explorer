@@ -71,9 +71,12 @@ export class StoreClient {
     private readonly token: string | null = null,
   ) {}
 
-  /** Whether the store protects its events. */
-  get hasToken(): boolean {
-    return this.token !== null;
+  /**
+   * How long the browser may keep values that were computed from events. Those
+   * of a protected store do not outlive the browser tab, like its token.
+   */
+  get keeps(): 'always' | 'tab' | 'nothing' {
+    return this.token === null ? 'always' : 'tab';
   }
 
   async info(signal?: AbortSignal): Promise<StoreInfo> {
@@ -199,6 +202,9 @@ export class StoreClient {
     throw problemError(await response.json().catch(() => null), response.status);
   }
 }
+
+/** What the explorer needs of a store. */
+export type EventStore = Pick<StoreClient, keyof StoreClient>;
 
 function problemError(problem: Partial<Problem> | null, status: number): ApiError {
   const type = typeof problem?.type === 'string' ? problem.type : '';

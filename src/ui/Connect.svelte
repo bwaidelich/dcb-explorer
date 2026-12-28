@@ -4,15 +4,18 @@
   import { ApiError } from '../api/client';
   import { networkPermission } from '../api/permission';
   import { forgetConnection, recentConnections, tokenOf } from '../connections';
+  import { DEMO_URL } from '../demo/client';
 
   interface Props {
     connect: (url: string, token: string | null) => Promise<void>;
     initial: { url: string; error: ApiError } | null;
+    /** The address, if this explorer has only one store. */
+    fixed: string | null;
   }
-  let { connect, initial }: Props = $props();
+  let { connect, initial, fixed }: Props = $props();
 
   // svelte-ignore state_referenced_locally
-  let address = $state(initial?.url ?? recentConnections()[0]?.url ?? 'http://127.0.0.1:8080');
+  let address = $state(fixed ?? initial?.url ?? recentConnections()[0]?.url ?? 'http://127.0.0.1:8080');
   // svelte-ignore state_referenced_locally
   let token = $state((initial && tokenOf(initial.url)) ?? '');
   // svelte-ignore state_referenced_locally
@@ -66,17 +69,24 @@
 </script>
 
 <div class="connect">
-  <h1>Connect to an event store</h1>
-  <p class="lede">
-    Any store that offers the <a href="https://github.com/dcb-events/dcb-http-api" target="_blank" rel="noreferrer">DCB HTTP API</a>,
-    itself or through a gateway. The explorer only reads, and your browser talks to the store directly.
-  </p>
+  {#if fixed === null}
+    <h1>Connect to an event store</h1>
+    <p class="lede">
+      Any store that offers the <a href="https://github.com/dcb-events/dcb-http-api" target="_blank" rel="noreferrer">DCB HTTP API</a>,
+      itself or through a gateway. The explorer only reads, and your browser talks to the store directly.
+    </p>
+  {:else}
+    <h1>Connect to the event store</h1>
+    <p class="lede mono">{fixed}</p>
+  {/if}
 
   <form class="panel" onsubmit={(event) => (event.preventDefault(), submit())}>
-    <label for="address">Address</label>
-    <input id="address" type="text" class="mono" bind:value={address} autocomplete="url" spellcheck="false" autocapitalize="off"
-      aria-invalid={invalid !== null} aria-describedby={invalid ? 'invalid' : undefined} />
-    {#if invalid}<p id="invalid" class="problem" role="alert">{invalid}</p>{/if}
+    {#if fixed === null}
+      <label for="address">Address</label>
+      <input id="address" type="text" class="mono" bind:value={address} autocomplete="url" spellcheck="false" autocapitalize="off"
+        aria-invalid={invalid !== null} aria-describedby={invalid ? 'invalid' : undefined} />
+      {#if invalid}<p id="invalid" class="problem" role="alert">{invalid}</p>{/if}
+    {/if}
 
     <label for="token">Token <span class="muted">if the store requires one, kept for this tab only</span></label>
     <input id="token" type="password" class="mono" bind:value={token} autocomplete="off" />
@@ -124,7 +134,14 @@
     {/if}
   </form>
 
-  {#if recent.length > 0}
+  {#if fixed === null}
+    <div class="demo panel">
+      <p><b>No event store at hand?</b> Try the explorer with made up events. They stay in your browser.</p>
+      <button class="btn" onclick={() => connect(DEMO_URL, null)} disabled={connecting}>Open the demo</button>
+    </div>
+  {/if}
+
+  {#if fixed === null && recent.length > 0}
     <h2>Recent</h2>
     <ul class="recent panel">
       {#each recent as { url, store } (url)}

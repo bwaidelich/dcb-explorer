@@ -1,6 +1,6 @@
 <script lang="ts">
   import { MediaQuery } from 'svelte/reactivity';
-  import { ApiError, type Position, type SequencedEvent, type StoreClient, type StoreInfo } from '../api/client';
+  import { ApiError, type Position, type SequencedEvent, type EventStore, type StoreInfo } from '../api/client';
   import { Feed, type Order } from '../feed/feed.svelte';
   import type { Catalog } from '../queries/catalog.svelte';
   import { toQuery, type QueryItem } from '../queries/query';
@@ -9,7 +9,7 @@
   import EventDetail from './EventDetail.svelte';
   import QueryBar from './QueryBar.svelte';
 
-  let { client, info, catalog }: { client: StoreClient; info: StoreInfo; catalog: Catalog } = $props();
+  let { client, info, catalog }: { client: EventStore; info: StoreInfo; catalog: Catalog } = $props();
 
   // svelte-ignore state_referenced_locally
   let queries = $state.raw(loadQueries(client.url));

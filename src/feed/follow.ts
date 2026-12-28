@@ -1,4 +1,4 @@
-import { ApiError, type Position, type Query, type SequencedEvent, type StoreClient } from '../api/client';
+import { ApiError, type Position, type Query, type SequencedEvent, type EventStore } from '../api/client';
 
 const POLL_MS = 3000;
 const BATCH_MS = 100;
@@ -8,7 +8,7 @@ const RETRY_MS = [1000, 2000, 5000, 10_000, 30_000];
 export type LiveState = 'streaming' | 'polling' | 'retrying';
 
 export interface FollowOptions {
-  client: Pick<StoreClient, 'head' | 'read' | 'subscribe'>;
+  client: Pick<EventStore, 'head' | 'read' | 'subscribe'>;
   query: Query | undefined;
   /** Only events after this position are reported. Null means all. */
   after: Position | null;

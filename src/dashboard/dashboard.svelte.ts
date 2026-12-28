@@ -1,4 +1,4 @@
-import { ApiError, type Position, type Query, type SequencedEvent, type StoreClient, type StoreInfo } from '../api/client';
+import { ApiError, type Position, type Query, type SequencedEvent, type EventStore, type StoreInfo } from '../api/client';
 import { follow, type LiveState } from '../feed/follow';
 import { newId } from '../storage';
 import type { Display } from './display';
@@ -37,7 +37,7 @@ export class Dashboard {
   private readonly changed = new Set<Widget>();
 
   constructor(
-    private readonly client: StoreClient,
+    private readonly client: EventStore,
     private readonly info: Pick<StoreInfo, 'subscribe'>,
     private readonly onEvents: (events: SequencedEvent[]) => void = () => {},
   ) {}

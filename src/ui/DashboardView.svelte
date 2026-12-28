@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { flip } from 'svelte/animate';
   import { prefersReducedMotion } from 'svelte/motion';
-  import type { StoreClient, StoreInfo } from '../api/client';
+  import type { EventStore, StoreInfo } from '../api/client';
   import { Dashboard } from '../dashboard/dashboard.svelte';
   import { displayFor } from '../dashboard/display';
   import type { Widget } from '../dashboard/widget.svelte';
@@ -11,7 +11,7 @@
   import WidgetEditor from './WidgetEditor.svelte';
   import { Sorting } from './sorting.svelte';
 
-  let { client, info, catalog }: { client: StoreClient; info: StoreInfo; catalog: Catalog } = $props();
+  let { client, info, catalog }: { client: EventStore; info: StoreInfo; catalog: Catalog } = $props();
 
   let dashboard = $derived(new Dashboard(client, info, (events) => catalog.addEvents(events)));
   const sorting = new Sorting({

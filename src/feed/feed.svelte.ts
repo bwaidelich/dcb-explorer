@@ -1,4 +1,4 @@
-import { ApiError, type Position, type Query, type ReadRequest, type SequencedEvent, type StoreClient, type StoreInfo } from '../api/client';
+import { ApiError, type Position, type Query, type ReadRequest, type SequencedEvent, type EventStore, type StoreInfo } from '../api/client';
 import { follow, type LiveState } from './follow';
 
 const PAGE = 100;
@@ -46,7 +46,7 @@ export class Feed {
   private again: () => unknown = () => {};
 
   constructor(
-    private readonly client: StoreClient,
+    private readonly client: EventStore,
     private readonly info: StoreInfo,
     private readonly options: FeedOptions,
   ) {

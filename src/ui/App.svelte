@@ -1,20 +1,26 @@
 <script lang="ts">
-  import { ApiError, StoreClient, type StoreInfo } from '../api/client';
-  import { currentUrl, disconnect, rememberConnection, tokenOf } from '../connections';
+  import { ApiError, StoreClient, type EventStore, type StoreInfo } from '../api/client';
+  import { loadConfig } from '../config';
+  import { currentUrl, disconnect, rememberConnection, rememberCurrent, tokenOf } from '../connections';
   import { loadSources } from '../dashboard/saved';
+  import { DEMO_URL, DemoClient } from '../demo/client';
+  import { prepareDemo } from '../demo/examples';
   import { Catalog } from '../queries/catalog.svelte';
   import Connect from './Connect.svelte';
   import Events from './Events.svelte';
   import Logo from './Logo.svelte';
   import StoreMenu from './StoreMenu.svelte';
 
-  let connection = $state.raw<{ client: StoreClient; info: StoreInfo; catalog: Catalog } | null>(null);
+  let connection = $state.raw<{ client: EventStore; info: StoreInfo; catalog: Catalog } | null>(null);
   type View = 'dashboard' | 'events';
   let view = $state<View>('events');
   /** Views that were open stay as they are, so that nobody loses a query. */
   let visited = $state.raw<ReadonlySet<View>>(new Set());
 
-  let restoring = $state(false);
+  /** The store of an explorer that has only one. */
+  let fixed = $state<string | null>(null);
+  let misconfigured = $state<string | null>(null);
+  let restoring = $state(true);
   let failed = $state.raw<{ url: string; error: ApiError } | null>(null);
 
   const viewOf = (hash: string): View | null => (hash === '#dashboard' ? 'dashboard' : hash === '#events' ? 'events' : null);
@@ -25,11 +31,14 @@
   }
 
   async function connect(url: string, token: string | null): Promise<void> {
-    const client = new StoreClient(url, token);
+    const client = url === DEMO_URL ? new DemoClient() : new StoreClient(url, token);
     const info = await client.info();
     // `GET /` may succeed although the store cannot be reached.
     await client.head();
-    rememberConnection({ url, store: info.store }, token);
+    if (url === DEMO_URL) {
+      rememberCurrent(url);
+      prepareDemo();
+    } else rememberConnection({ url, store: info.store }, token);
     failed = null;
     connection = { client, info, catalog: new Catalog(url) };
     show(viewOf(location.hash) ?? (loadSources(url).length > 0 ? 'dashboard' : 'events'));
@@ -48,8 +57,19 @@
       restoring = false;
     }
   }
-  const current = currentUrl();
-  if (current !== null) void open(current);
+
+  async function start(): Promise<void> {
+    try {
+      fixed = (await loadConfig()).store;
+    } catch (error) {
+      misconfigured = (error as Error).message;
+      return;
+    }
+    const url = fixed ?? currentUrl();
+    if (url !== null) await open(url);
+    else restoring = false;
+  }
+  void start();
 
   function change(): void {
     disconnect();
@@ -72,7 +92,7 @@
       <a href="#events" aria-current={view === 'events' ? 'page' : undefined}>Events</a>
     </nav>
     <span class="spacer"></span>
-    <StoreMenu url={client.url} {info} {open} {change} />
+    <StoreMenu url={client.url} {info} {open} change={fixed === null ? change : null} />
   {/if}
 </header>
 
@@ -93,9 +113,11 @@
     {#if visited.has('events')}
       <div hidden={view !== 'events'}><Events {...connection} /></div>
     {/if}
+  {:else if misconfigured !== null}
+    <div class="connect notice" role="alert"><b>The explorer is not set up correctly.</b><p>{misconfigured}</p></div>
   {:else if restoring}
     <p class="muted center" role="status">Connecting…</p>
   {:else}
-    <Connect {connect} initial={failed} />
+    <Connect {connect} initial={failed} {fixed} />
   {/if}
 </main>

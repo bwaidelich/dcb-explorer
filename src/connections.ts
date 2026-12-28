@@ -18,11 +18,14 @@ export function recentConnections(): Connection[] {
   return saved.filter((entry) => typeof entry?.url === 'string' && typeof entry.store === 'string');
 }
 
+/** Lets a reload return to the store. */
+export const rememberCurrent = (url: string): void => attempt(() => sessionStorage.setItem(CURRENT, url), undefined);
+
 export function rememberConnection(connection: Connection, token: string | null): void {
+  rememberCurrent(connection.url);
   const others = recentConnections().filter(({ url }) => url !== connection.url);
   attempt(() => {
     localStorage.setItem(RECENT, JSON.stringify([connection, ...others].slice(0, MAX)));
-    sessionStorage.setItem(CURRENT, connection.url);
     if (token) sessionStorage.setItem(TOKEN + connection.url, token);
     else sessionStorage.removeItem(TOKEN + connection.url);
   }, undefined);
