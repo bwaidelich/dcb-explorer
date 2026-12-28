@@ -6,6 +6,11 @@ Look into any event store that offers the [DCB HTTP API](https://github.com/dcb-
 
 The explorer is a static web page without a backend. The browser talks to the event store directly, and only reads.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/dashboard-dark.png">
+  <img src="docs/dashboard-light.png" alt="The dashboard of the demo: widgets with numbers, charts, a list and a table">
+</picture>
+
 ## Try it
 
 Needs Node.js 22 or later.
@@ -58,6 +63,11 @@ rsync -a --delete --exclude config.json dist/ you@example.com:path/to/dcb-explor
 
 ## Queries
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/events-dark.png">
+  <img src="docs/events-light.png" alt="The events of the demo, newest first, with the details of a selected one">
+</picture>
+
 - Items are combined with OR. An event matches an item if it has one of its types and all of its tags.
 - **+ Filter** builds a query with one item. **Advanced** takes several as text and suggests names while you type:
 
@@ -80,6 +90,11 @@ projection CourseCapacity (tag courseId: CourseId): integer = 0 {
   on CourseDefined => set event.data.capacity
 }
 ```
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/widget-dark.png">
+  <img src="docs/widget-light.png" alt="A new widget: the source of a projection, the displays that fit it, and a preview" width="720">
+</picture>
 
 - An `untagged projection` has one value for the whole store. A projection with a `tag` parameter has one for each tag, here for each course.
 - With several projections in the source, the last one is shown. The others are there for a `derived projection` to read. Projections of a `group` work the same.
@@ -112,6 +127,7 @@ Events themselves are not kept. Forgetting a store removes the values of its wid
 | `npm run test:e2e` | The built page in a browser. Needs `npx playwright install chromium` once |
 | `npm run build` | Static files in `dist`, which work below any path |
 | `npm run setup-spec` | Fetches the submodules: `spec`, the specification, and `playground`, whose code reads and evaluates the notation |
+| `npm run screenshots` | Takes the pictures of this page again, from the demo |
 | `npm run generate-api` | Types from the specification in `spec`, after that submodule was updated |
 
 - `src/api`: client of the DCB HTTP API
