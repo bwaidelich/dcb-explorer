@@ -60,9 +60,10 @@
 {#if editing}
   {const widget = $derived(editing === 'new' ? null : editing)}
   <WidgetEditor
-    source={widget?.source ?? null}
+    {widget}
     {catalog}
-    save={(source) => (widget ? dashboard.change(widget.id, source) : dashboard.add(source))}
+    preview={(source, signal) => dashboard.preview(source, signal)}
+    save={(source, display) => (widget ? dashboard.change(widget.id, source, display) : dashboard.add(source, display))}
     close={() => (editing = null)}
   />
 {/if}

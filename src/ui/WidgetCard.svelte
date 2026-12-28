@@ -1,7 +1,7 @@
 <script lang="ts">
+  import { displayFor } from '../dashboard/display';
   import type { Widget } from '../dashboard/widget.svelte';
-  import WidgetRows from './WidgetRows.svelte';
-  import { shown } from './value';
+  import WidgetValue from './WidgetValue.svelte';
 
   interface Props {
     widget: Widget;
@@ -12,23 +12,17 @@
   }
   let { widget, edit, remove, pause, resume }: Props = $props();
 
-  const MAX_ELEMENTS = 14;
   const MAX_TYPES = 4;
   let removing = $state(false);
   let projection = $derived(widget.projection);
-  let grouped = $derived(projection !== null && projection.parameters.length > 0);
-  let value = $derived(widget.rows[0]?.value);
+  let display = $derived(projection && displayFor(projection, widget.display));
+  /** Names and values side by side need space. */
+  let wide = $derived(display?.type === 'table' || display?.type === 'bars');
   /** `CourseCapacity` as "Course Capacity". */
   let title = $derived(projection?.name.replace(/(?<=\p{Ll})(?=\p{Lu})/gu, ' ') ?? 'Broken widget');
-
-  let line = $derived.by(() => {
-    const [low, high] = [Math.min(...widget.history), Math.max(...widget.history)];
-    const step = 100 / Math.max(widget.history.length - 1, 1);
-    return widget.history.map((value, index) => `${(index * step).toFixed(2)},${(30 - ((value - low) / (high - low || 1)) * 28).toFixed(2)}`).join(' ');
-  });
 </script>
 
-<article class={['panel', 'widget', { wide: grouped }]} aria-label={title}>
+<article class={['panel', 'widget', { wide }]} aria-label={title}>
   <div class="head">
     <h2>{title}</h2>
     <button class="btn ghost" onclick={edit}>Edit</button>
@@ -41,22 +35,7 @@
 
   {#if widget.problem}<p class="problem" role="alert">{widget.problem}</p>{/if}
   {#if projection}
-    {#if grouped}
-      <WidgetRows {widget} />
-    {:else if Array.isArray(value)}
-      <div class="big">{value.length.toLocaleString()}</div>
-      <div class="chips">
-        {#each value.slice(-MAX_ELEMENTS) as element}<span class="chip">{shown(element)}</span>{/each}
-        {#if value.length > MAX_ELEMENTS}<span class="muted">and {(value.length - MAX_ELEMENTS).toLocaleString()} before</span>{/if}
-      </div>
-    {:else}
-      <div class={['big', { text: typeof value !== 'number' }]}>{shown(value)}</div>
-      {#if widget.history.length > 1}
-        <svg class="spark" viewBox="0 0 100 32" preserveAspectRatio="none" role="img" aria-label="The last {widget.history.length} changes">
-          <polygon points="0,32 {line} 100,32" /><polyline points={line} />
-        </svg>
-      {/if}
-    {/if}
+    <WidgetValue {widget} display={display!} />
 
     <div class="foot">
       {#if widget.phase === 'reading' && !widget.problem}

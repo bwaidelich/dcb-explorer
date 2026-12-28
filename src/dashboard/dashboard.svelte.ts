@@ -1,6 +1,7 @@
 import { ApiError, type Position, type Query, type SequencedEvent, type StoreClient, type StoreInfo } from '../api/client';
 import { follow, type LiveState } from '../feed/follow';
 import { newId } from '../storage';
+import type { Display } from './display';
 import { loadSnapshot, loadSources, removeSnapshot, saveSnapshot, saveSources } from './saved';
 import { hashOf, Widget } from './widget.svelte';
 
@@ -43,7 +44,7 @@ export class Dashboard {
 
   async start(): Promise<void> {
     this.timer = setInterval(() => this.save(), SAVE_MS);
-    this.widgets = loadSources(this.client.url).map(({ id, source }) => new Widget(id, source, loadSnapshot(this.client, id, source)));
+    this.widgets = loadSources(this.client.url).map(({ id, source, display }) => new Widget(id, source, display, loadSnapshot(this.client, id, source)));
     await this.read(this.widgets);
   }
 
@@ -54,15 +55,20 @@ export class Dashboard {
   }
 
   /** Whether the browser kept it. */
-  add(source: string): boolean {
-    const widget = new Widget(newId(), source);
+  add(source: string, display: Display | null = null): boolean {
+    const widget = new Widget(newId(), source, display);
     this.widgets = [...this.widgets, widget];
     void this.read([widget]);
     return this.saveSources();
   }
 
-  change(id: string, source: string): boolean {
-    const widget = new Widget(id, source);
+  change(id: string, source: string, display: Display | null = null): boolean {
+    const same = this.widgets.find((widget) => widget.id === id && widget.source === source && !widget.broken);
+    if (same) {
+      same.display = display;
+      return this.saveSources();
+    }
+    const widget = new Widget(id, source, display);
     removeSnapshot(this.client, id);
     this.widgets = this.widgets.map((other) => (other.id === id ? widget : other));
     void this.read([widget]);
@@ -73,6 +79,23 @@ export class Dashboard {
     this.widgets = this.widgets.filter((widget) => widget.id !== id);
     removeSnapshot(this.client, id);
     this.saveSources();
+  }
+
+  /** What a widget would show for the oldest events, and whether these are all. */
+  async preview(source: string, signal: AbortSignal): Promise<{ widget: Widget; complete: boolean }> {
+    const widget = new Widget('preview', source);
+    const query = queryOf([widget]);
+    if (!query) return { widget, complete: true };
+    let after: Position | null = null;
+    do {
+      const page = await this.client.read({ query, ...(after !== null && { after }), limit: PAGE - widget.events }, signal);
+      this.onEvents(page.events);
+      for (const event of page.events) widget.apply(event, dataOf(event));
+      widget.publish();
+      after = page.next;
+    } while (after !== null && !widget.broken && widget.events < PAGE);
+    widget.phase = 'live';
+    return { widget, complete: after === null };
   }
 
   /** A widget that is still reading keeps what it has. */
@@ -140,7 +163,7 @@ export class Dashboard {
         const key = widget.mark.position + widget.mark.hash;
         if (!checks.has(key)) checks.set(key, check(widget.mark));
         if (await checks.get(key)) return widget;
-        const fresh = new Widget(widget.id, widget.source);
+        const fresh = new Widget(widget.id, widget.source, widget.display);
         this.widgets = this.widgets.map((other) => (other === widget ? fresh : other));
         return fresh;
       }),

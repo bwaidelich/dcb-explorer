@@ -167,3 +167,30 @@ test('keeps the values of a store with a token for the tab only', async () => {
   expect(Object.keys(localStorage).join()).not.toContain('values');
   expect(Object.keys(sessionStorage).join()).toContain('values');
 });
+
+test('changes only how a widget looks without reading again, and keeps it', async () => {
+  const server = await store({ events: Array.from({ length: 50 }, random) });
+  const client = new StoreClient(server.url);
+  const dashboard = open(client);
+  dashboard.add(total, { type: 'number' });
+  await vi.waitFor(() => expect(isLive(dashboard)).toBe(true));
+  const [widget] = dashboard.widgets;
+  dashboard.change(widget!.id, total, { type: 'goal', goal: 7 });
+  expect(dashboard.widgets).toEqual([widget]);
+  expect(widget!.phase).toBe('live');
+  dashboard.stop();
+
+  const again = open(client);
+  expect(again.widgets[0]!.display).toEqual({ type: 'goal', goal: 7 });
+  expect(values(again)).toEqual(values(dashboard));
+});
+
+test('previews a widget with the oldest events, without adding it', async () => {
+  const server = await store({ events: Array.from({ length: 1200 }, () => ({ type: 'A', tags: [], data: '{"n":1}' })) });
+  const dashboard = open(new StoreClient(server.url));
+  const { widget, complete } = await dashboard.preview(total, new AbortController().signal);
+  expect(widget.rows).toEqual([{ key: [], value: 1000 }]);
+  expect(complete).toBe(false);
+  expect(dashboard.widgets).toEqual([]);
+  expect((await dashboard.preview(list, new AbortController().signal)).complete).toBe(true);
+});

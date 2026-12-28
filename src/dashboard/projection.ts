@@ -4,7 +4,9 @@ import {
   resumableFold,
   scriptOf,
   type Model,
+  type ProjectionDefinition,
   type ResumableFold,
+  type TypeDefinition,
 } from 'virtual:playground';
 
 /** Says what is wrong with the source of a projection. */
@@ -15,6 +17,15 @@ export interface Parameter {
   type: string;
   /** How the type is written as a tag, such as `course:{value}`. `null` until an event shows it. */
   schema: string | null;
+}
+
+/** What a projection results in. */
+export interface ValueType {
+  kind: 'number' | 'boolean' | 'record' | 'text';
+  /** A list of those. */
+  list: boolean;
+  /** The fields of a record. */
+  fields: string[];
 }
 
 /** How tags of a type look, by the name of the type. */
@@ -35,6 +46,7 @@ export class Projection {
   readonly parameters: Parameter[];
   /** The types of the events it reads. */
   readonly types: string[];
+  readonly value: ValueType;
   private readonly collections: ReturnType<typeof parseModelSource>['collections'];
   private model: Model;
 
@@ -61,6 +73,7 @@ export class Projection {
       type: tagType,
       schema: Object.hasOwn(declared, tagType) ? (declared[tagType]!.tagSchema ?? DEFAULT_SCHEMA) : (learned[tagType] ?? null),
     }));
+    this.value = valueTypeOf(shown, declared);
     this.model = this.createModel();
     try {
       const { query } = this.fold(this.parameters.map(() => ''));
@@ -69,6 +82,11 @@ export class Projection {
       throw new ProjectionError((error as Error).message);
     }
     if (this.types.length === 0) throw new ProjectionError(`“${name}” handles no event.`);
+  }
+
+  /** Whether it has a value for each tag. */
+  get grouped(): boolean {
+    return this.parameters.length > 0;
   }
 
   /** What was learned from events. */
@@ -123,6 +141,16 @@ export class Projection {
       'scenario-definitions': {},
     };
   }
+}
+
+function valueTypeOf({ valueType, isList, initialValue }: ProjectionDefinition, declared: Record<string, TypeDefinition>): ValueType {
+  const definition = Object.hasOwn(declared, valueType) ? declared[valueType] : undefined;
+  const fields = definition?.properties?.map(({ name }) => name) ?? [];
+  // A type that is not declared may still say something by its first value.
+  const name = definition?.schema?.type ?? (typeof initialValue === 'object' || definition ? valueType : typeof initialValue);
+  const known = { integer: 'number', number: 'number', boolean: 'boolean' } as const;
+  const kind = fields.length > 0 ? 'record' : (known[(valueType in known ? valueType : name) as keyof typeof known] ?? 'text');
+  return { kind, list: isList === true, fields };
 }
 
 /** `CourseId`, `course-id` and `course` are the same thing. */

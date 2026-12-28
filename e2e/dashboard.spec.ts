@@ -117,3 +117,68 @@ test('finds one of many values on a phone', async ({ page, start }) => {
   await expect(card.locator('dt')).toHaveCount(8);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
+
+const perCourse = 'projection Capacity (tag courseId: CourseId): integer = 0 {\n  on CourseDefined => set event.data.capacity\n}';
+
+test('shows a value in the way that was chosen', async ({ page, start }) => {
+  const server = await start({ events: [...events, course('c3', 5), course('c4', 60)] });
+  await connect(page, server.url);
+  await expect(rows(page)).toHaveCount(7);
+  await page.getByRole('link', { name: 'Dashboard' }).click();
+  await page.getByRole('button', { name: 'New widget' }).click();
+  await source(page).fill('untagged projection Total: integer = 0 {\n  on CourseDefined => increment event.data.capacity\n}');
+
+  const preview = page.getByRole('region', { name: 'Preview' });
+  const choice = page.getByRole('group', { name: 'Show as' });
+  await expect(choice.getByRole('button')).toHaveText(['Number with trend', 'Number', 'Goal', 'JSON']);
+  await expect(preview.locator('.big')).toHaveText('100');
+  await choice.getByRole('button', { name: 'Goal' }).click();
+  await page.getByLabel('Goal', { exact: true }).fill('200');
+  await expect(preview).toContainText('50 % of the goal');
+  await page.getByRole('button', { name: 'Add widget' }).click();
+  await expect(widget(page, 'Total')).toContainText('100 of 200');
+
+  // The choice fits the type of the projection.
+  await widget(page, 'Total').getByRole('button', { name: 'Edit' }).click();
+  await source(page).fill(perCourse);
+  await expect(choice.getByRole('button', { name: 'Bars' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(preview.locator('dt')).toHaveText(['c4', 'c2', 'c1', 'c3']);
+  await choice.getByRole('button', { name: 'Total' }).click();
+  await expect(preview).toContainText('Average25');
+  await choice.getByRole('button', { name: 'Share' }).click();
+  await expect(preview.getByRole('img')).toHaveAttribute('aria-label', 'c4 60 %, c2 25 %, c1 10 %, c3 5 %');
+  await choice.getByRole('button', { name: 'Distribution' }).click();
+  await expect(preview.getByRole('img')).toHaveAttribute('aria-label', /^CourseId by value: 0–9: 1, 10–19: 1, 20–29: 1/);
+  await choice.getByRole('button', { name: 'One tag' }).click();
+  await page.getByLabel('CourseId', { exact: true }).fill('c2');
+  await expect(preview.locator('.big')).toHaveText('25');
+  await choice.getByRole('button', { name: 'Table' }).click();
+  await page.getByRole('button', { name: 'Save' }).click();
+
+  const table = widget(page, 'Capacity').getByRole('table');
+  await expect(table.locator('tbody td:first-child')).toHaveText(['c4', 'c3', 'c2', 'c1']);
+  await table.getByRole('button', { name: 'Value' }).click();
+  await expect(table.locator('tbody td:first-child')).toHaveText(['c4', 'c2', 'c1', 'c3']);
+  await expect(table.getByRole('columnheader', { name: 'Value' })).toHaveAttribute('aria-sort', 'descending');
+
+  await page.goto('/');
+  await expect(widget(page, 'Capacity').getByRole('table')).toBeVisible();
+});
+
+test('shows lists, records and answers', async ({ page, start }) => {
+  const { url } = await start({ events: [{ type: 'Opened', tags: [], data: '{"at":"2026-01-02T03:04:05Z","who":{"name":"Ada","age":36}}' }] });
+  await connect(page, url);
+  await page.getByRole('link', { name: 'Dashboard' }).click();
+  const record = 'record Person { name: string, age: integer }\n';
+  await add(page, 'untagged projection IsOpen: boolean = false {\n  on Opened => set true\n}');
+  await expect(widget(page, 'Is Open').locator('.big')).toHaveText('Yes');
+  await add(page, `${record}untagged projection Host: Person = null {\n  on Opened => set event.data.who\n}`);
+  await expect(widget(page, 'Host').locator('dl')).toHaveText('nameAdaage36');
+  await add(page, `${record}untagged projection Guests: Person[] = [] {\n  on Opened => append event.data.who\n}`);
+  await expect(widget(page, 'Guests').locator('tbody td')).toHaveText(['Ada', '36']);
+  await page.getByRole('button', { name: 'New widget' }).click();
+  await source(page).fill('untagged projection Since: string = null {\n  on Opened => set event.data.at\n}');
+  await page.getByRole('button', { name: 'Date and age' }).click();
+  await page.getByRole('button', { name: 'Add widget' }).click();
+  await expect(widget(page, 'Since').locator('time')).toHaveText(/ago$/);
+});

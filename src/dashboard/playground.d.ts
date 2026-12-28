@@ -4,14 +4,19 @@ declare module 'virtual:playground' {
     name: string;
     tagType: string;
   }
-  interface ProjectionDefinition {
+  export interface ProjectionDefinition {
     arguments?: { name: string }[];
+    valueType: string;
+    isList: boolean;
+    initialValue?: unknown;
     [member: string]: unknown;
   }
-  interface TypeDefinition {
+  export interface TypeDefinition {
     isTag?: boolean;
     tagSchema?: string;
-    schema?: unknown;
+    schema?: { type?: string };
+    /** Of a record. */
+    properties?: { name: string }[];
   }
   interface ParsedSource {
     collections: {

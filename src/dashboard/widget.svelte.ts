@@ -1,5 +1,6 @@
 import { EvaluationError, type ResumableFold, type StoredEvent } from 'virtual:playground';
 import type { Position, SequencedEvent } from '../api/client';
+import type { Display } from './display';
 import { Projection, ProjectionError, type Schemas } from './projection';
 
 const HISTORY = 80;
@@ -44,6 +45,8 @@ interface Group {
  */
 export class Widget {
   readonly projection: Projection | null;
+  /** What was chosen, `null` for the default. */
+  display = $state.raw<Display | null>(null);
   cursor: Position | null = null;
   ahead = new Set<Position>();
   mark: Mark | null = null;
@@ -65,8 +68,10 @@ export class Widget {
   constructor(
     readonly id: string,
     readonly source: string,
+    display: Display | null = null,
     snapshot?: Snapshot,
   ) {
+    this.display = display;
     try {
       this.projection = new Projection(source, snapshot?.schemas);
     } catch (error) {

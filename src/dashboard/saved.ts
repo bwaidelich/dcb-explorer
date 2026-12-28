@@ -1,5 +1,6 @@
 import type { StoreClient } from '../api/client';
 import { attempt, load, newId, save } from '../storage';
+import { displayFrom, type Display } from './display';
 import type { Snapshot, Widget } from './widget.svelte';
 
 /** Has to change when older snapshots no longer fit, for example with another evaluator. */
@@ -11,14 +12,18 @@ const snapshotPrefix = (url: string) => `dcb-explorer.values:${url}#`;
 /** Values can contain what the events contain. Those of a protected store do not outlive the browser tab, like its token. */
 const storageOf = (client: StoreClient): Storage => (client.hasToken ? sessionStorage : localStorage);
 
-export function loadSources(url: string): { id: string; source: string }[] {
+export function loadSources(url: string): { id: string; source: string; display: Display | null }[] {
   const saved = load(sourcesKey(url));
   if (!Array.isArray(saved)) return [];
-  return saved.filter((entry) => typeof entry?.source === 'string').map(({ id, source }) => ({ id: typeof id === 'string' ? id : newId(), source }));
+  return saved.filter((entry) => typeof entry?.source === 'string').map(({ id, source, display }) => ({
+    id: typeof id === 'string' ? id : newId(),
+    source,
+    display: displayFrom(display),
+  }));
 }
 
 export const saveSources = (url: string, widgets: readonly Widget[]): boolean =>
-  save(sourcesKey(url), widgets.map(({ id, source }) => ({ id, source })));
+  save(sourcesKey(url), widgets.map(({ id, source, display }) => ({ id, source, ...(display && { display }) })));
 
 export function loadSnapshot(client: StoreClient, id: string, source: string): Snapshot | undefined {
   return attempt(() => {
