@@ -26,6 +26,7 @@ export function displaysOf({ grouped, value: { kind, list } }: Pick<Projection, 
   if (list) return kind === 'record' ? ['table', 'count', 'list', 'json'] : ['items', 'count', 'list', 'json'];
   if (kind === 'number') return ['trend', 'number', 'line', 'per-day', 'goal', 'json'];
   if (kind === 'boolean') return ['yes-no', 'recent', 'json'];
+  if (kind === 'date') return ['date', 'recent', 'text', 'json'];
   return kind === 'record' ? ['fields', 'json'] : ['text', 'recent', 'date', 'json'];
 }
 

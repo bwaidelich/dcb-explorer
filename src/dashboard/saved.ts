@@ -4,7 +4,7 @@ import { displayFrom, type Display } from './display';
 import type { Snapshot, Widget } from './widget.svelte';
 
 /** Has to change when older snapshots no longer fit, for example with another evaluator. */
-const VERSION = 3;
+const VERSION = 4;
 
 const sourcesKey = (url: string) => `dcb-explorer.dashboard:${url}`;
 const snapshotPrefix = (url: string) => `dcb-explorer.values:${url}#`;

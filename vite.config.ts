@@ -31,7 +31,7 @@ const playground: Plugin = {
     if (id !== '\0playground') return;
     const files = ['model.js', 'evaluate.js', 'dsl.js'].map((name) => new URL(`playground/app/${name}`, import.meta.url));
     const sources = await Promise.all(files.map((file) => readFile(file, 'utf8')));
-    const names = 'EvaluationError, SOURCE_KEYWORDS, parseModelSource, projectionTagParams, resumableFold, scriptOf';
+    const names = 'EvaluationError, SOURCE_KEYWORDS, parseModelSource, projectionTagParams, projectionsOf, resumableFold';
     return `const module = undefined;\n${sources.join('\n')}\nexport { ${names} };`;
   },
 };

@@ -73,7 +73,7 @@ rsync -a --delete --exclude config.json dist/ you@example.com:path/to/dcb-explor
 
 ## Dashboard
 
-A widget shows the value of a projection, written in the [DCB notation](https://dcb.events/notation/):
+A widget shows the value of a projection, written in the [DCB notation](https://dcb.events/notation/), version 11.0:
 
 ```
 projection CourseCapacity (tag courseId: CourseId): integer = 0 {
@@ -82,13 +82,16 @@ projection CourseCapacity (tag courseId: CourseId): integer = 0 {
 ```
 
 - An `untagged projection` has one value for the whole store. A projection with a `tag` parameter has one for each tag, here for each course.
-- A property can lie within another one: `event.data.contract.type`. This is an addition of the explorer, the notation itself knows only `event.data.contract`. If no event has a property, the widget says so, and where it found one of that name.
+- With several projections in the source, the last one is shown. The others are there for a `derived projection` to read. Projections of a `group` work the same.
+- A handler can depend on the event: `on MoneyTransferred { if event.data.to == accountId => increment event.data.amount }`.
+- `sum(Seats(courseId, *))` and the other functions over an open tag need the events they read to be declared in the source, for example `event SeatsReserved { tag courseId: CourseId, tag studentId: StudentId, seats: integer }`.
+- A property can lie within others at any depth: `event.data.contract.tenant.name`. This is an addition of the explorer, the notation itself allows one level, `event.data.contract.type`, and no names such as `__type`. If no event has a property, the widget says so, and where it found one of that name.
 - **Show as** offers the displays that fit the type of the projection, for example a number, a trend, a table, shares or the raw JSON. The preview uses the first 1,000 events. A record that is declared with `record Course { … }` gets a column or line for each field.
 - A line chart has at most 200 points, so a short peak in a long history can be missing. **Change per day**, the time axis and the age of values need a store that says when it recorded an event (`recordedAt`).
 - Widgets can be moved by dragging their title, or with the button that appears on hover: drag it, or press the arrow keys. On touch devices **⋯** shows the buttons.
 - The explorer reads every event of the types once and then follows the store. Opened again, it reads only what is new.
 - How `CourseId` is written as a tag, such as `course:c1`, is learned from the first matching event. `@tagSchema` in the notation sets it.
-- Event types with spaces or dots in their name cannot be written in the notation. Projections with JavaScript are refused, because the explorer runs no foreign code.
+- Event types with spaces or dots in their name cannot be written in the notation. The notation has no projections with JavaScript any more, and the explorer runs no foreign code.
 
 ## What the browser keeps
 

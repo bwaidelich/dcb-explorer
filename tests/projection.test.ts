@@ -23,7 +23,8 @@ test.each([
   ['untagged projection A: integer = 0 {\n  on X => explode 1\n}', 'Line 2: "explode" is not an operation'],
   ['tag type CourseId = string', 'no projection'],
   ['untagged projection Empty: integer = 0 {\n}', 'handles no event'],
-  ['untagged scripted projection Code: integer {\n  initialState 0\n  on X => ```state + 1```\n}', 'does not run it'],
+  ['untagged scripted projection Code: integer {\n  initialState 0\n  on X => ```state + 1```\n}', 'runs no code'],
+  ['entity Course (tag courseId: CourseId) {\n}', 'a group owns the projections'],
   ['derived projection Loop (tag courseId: CourseId): integer { Loop(courseId) - 1 }', 'derives from itself'],
 ])('explains what is wrong with %j', (source, message) => {
   expect(() => new Projection(source)).toThrow(message);
@@ -99,4 +100,70 @@ test('stops at an event it cannot read, and says which', () => {
   apply(widget, event('Paid', [], { amount: 2 }), event('Paid', [], { amount: 'much' }, 'p7'), event('Paid', [], { amount: 2 }));
   expect(widget.problem).toContain('p7');
   expect(widget.snapshot()).toBeNull();
+});
+
+const account = `group Account (tag accountId: AccountId) {
+  projection balance: integer = 0 {
+    on Moved {
+      if event.data.from == accountId => decrement event.data.sum.amount
+      if event.data.to == accountId => increment event.data.sum.amount
+    }
+  }
+  derived projection left: integer { 10 - balance }
+}`;
+
+test('shows the last projection of a group, whose handler depends on the event', () => {
+  const widget = new Widget('1', account);
+  expect(widget.projection).toMatchObject({ name: 'Account.left', types: ['Moved'], parameters: [{ name: 'accountId', type: 'AccountId' }] });
+  expect(widget.projection!.reads.map(({ path }) => path)).toEqual(['from', 'sum.amount', 'to', 'sum.amount']);
+  apply(widget, event('Moved', ['account:a', 'account:b'], { from: 'a', to: 'b', sum: { amount: 3 } }));
+  expect(widget.rows).toEqual([{ key: ['a'], value: 13 }, { key: ['b'], value: 7 }]);
+
+  const after = new Widget('2', `${account}\nuntagged projection Moves: integer = 0 { on Moved => increment 1 }`);
+  expect(after.projection!.name).toBe('Moves');
+  const reader = new Widget('3', `${account}\nderived projection Twice (tag accountId: AccountId): integer { Account(accountId).left * 2 }`);
+  apply(reader, event('Moved', ['account:a'], { from: 'a', to: 'x', sum: { amount: 3 } }));
+  expect(reader.rows).toEqual([{ key: ['a'], value: 26 }]);
+});
+
+test('compares a property within another one', () => {
+  const widget = new Widget('1', 'untagged projection Leases: integer = 0 { on Imported { if event.data.a.b.kind == "Lease" => increment 1 } }');
+  apply(widget, event('Imported', [], { a: { b: { kind: 'Lease' } } }), event('Imported', [], { a: { b: { kind: 'Sale' } } }), event('Imported', [], {}));
+  expect(widget.problem).toBeNull();
+  expect(widget.rows).toEqual([{ key: [], value: 1 }]);
+});
+
+test.each(['', 'record Address { street: string, floor?: integer }\n'])('holds a record, declared by %j', (declaration) => {
+  const widget = new Widget('1', `${declaration}untagged projection Home: Address = null { on Moved => set { street: event.data.to.street, floor: event.data.floor } }`);
+  expect(widget.projection!.value).toEqual({ kind: 'record', list: false, fields: ['street', 'floor'] });
+  apply(widget, event('Moved', [], { to: { street: 'Main' } }));
+  expect(widget.problem).toBeNull();
+  expect(widget.rows).toEqual([{ key: [], value: { street: 'Main' } }]);
+});
+
+test('knows a time', () => {
+  expect(new Projection('untagged projection Until: datetime = null { on Reserved => set event.data.until }').value.kind).toBe('date');
+  expect(new Projection('type Deadline = datetime\nuntagged projection Until: Deadline = null { on Reserved => set event.data.until }').value.kind).toBe('date');
+});
+
+const seats = `projection Seats (tag courseId: CourseId, tag studentId: StudentId): integer = 0 { on Reserved => set event.data.seats }
+derived projection Taken (tag courseId: CourseId): integer { sum(Seats(courseId, *)) }`;
+
+test('sums over an open tag if the event is declared', () => {
+  expect(() => new Projection(seats)).toThrow('"Reserved" has to be defined');
+  const widget = new Widget('1', `event Reserved { tag courseId: CourseId, tag studentId: StudentId, seats: integer }\n${seats}`);
+  const reserved = (student: string, seats: number) => event('Reserved', ['course:c', `student:${student}`], { courseId: 'c', studentId: student, seats });
+  apply(widget, reserved('s', 2), reserved('t', 3), reserved('s', 1));
+  expect(widget.problem).toBeNull();
+  expect(widget.rows).toEqual([{ key: ['c'], value: 4 }]);
+  const again = new Widget('1', widget.source, null, JSON.parse(JSON.stringify(widget.snapshot())));
+  apply(again, reserved('t', 0));
+  expect(again.rows).toEqual([{ key: ['c'], value: 1 }]);
+});
+
+test('reads a field of a declared record', () => {
+  const widget = new Widget('1', `record Sum { amount: integer }\nevent Paid { sum: Sum }\nuntagged projection Total: integer = 0 { on Paid => increment event.data.sum.amount }`);
+  apply(widget, event('Paid', [], { sum: { amount: 4 } }));
+  expect(widget.problem).toBeNull();
+  expect(widget.rows).toEqual([{ key: [], value: 4 }]);
 });

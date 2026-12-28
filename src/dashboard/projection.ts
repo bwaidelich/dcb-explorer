@@ -1,8 +1,8 @@
 import {
   parseModelSource,
   projectionTagParams,
+  projectionsOf,
   resumableFold,
-  scriptOf,
   type Model,
   type ProjectionDefinition,
   type ResumableFold,
@@ -22,7 +22,7 @@ export interface Parameter {
 
 /** What a projection results in. */
 export interface ValueType {
-  kind: 'number' | 'boolean' | 'record' | 'text';
+  kind: 'number' | 'boolean' | 'date' | 'record' | 'text';
   /** A list of those. */
   list: boolean;
   /** The fields of a record. */
@@ -35,8 +35,8 @@ export type Schemas = Record<string, string>;
 const DEFAULT_SCHEMA = '{type}:{value}';
 
 /**
- * A projection in the DCB notation. The last one of the source is shown, the
- * ones before it can be read by a derived projection.
+ * A projection in the DCB notation. The last one of the source is shown, also if
+ * it belongs to a group. The ones before it can be read by a derived projection.
  *
  * The notation belongs to a whole model, but here only the projection is
  * needed. What tags of a type look like is then taken from the first event that
@@ -44,7 +44,7 @@ const DEFAULT_SCHEMA = '{type}:{value}';
  */
 export class Projection {
   readonly name: string;
-  readonly parameters: Parameter[];
+  readonly parameters: Parameter[] = [];
   /** The types of the events it reads. */
   readonly types: string[];
   readonly value: ValueType;
@@ -55,23 +55,24 @@ export class Projection {
 
   constructor(source: string, learned: Schemas = {}) {
     const { source: hidden, paths } = hidePaths(source);
-    const { collections, diagnostics } = parseModelSource(hidden);
+    const { collections, spans, diagnostics } = parseModelSource(hidden);
     const problem = diagnostics.find(({ severity }) => severity === 'error');
     if (problem) throw new ProjectionError(`Line ${problem.line}: ${problem.message}`);
-    const projections = collections['projection-definition'];
-    const name = Object.keys(projections).at(-1);
+    const name = spans.findLast(({ kind }) => kind === 'projection-definition')?.name;
     if (name === undefined) throw new ProjectionError('This declares no projection.');
-    if (Object.values(projections).some((projection) => scriptOf(projection))) {
-      throw new ProjectionError('Scripted projections contain code, and the explorer does not run it.');
-    }
-    const shown = projections[name]!;
+    const definitions = [
+      ...Object.values(collections['projection-definition']),
+      ...Object.values(collections['group-definition']).flatMap(({ projections }) => projections),
+    ];
+    this.reads = definitions.flatMap((projection) => showPaths(projection, paths));
+    this.collections = collections;
+    this.model = this.createModel();
+    const shown = projectionsOf(this.model)[name]!;
     if ((shown.arguments ?? []).length > 0) {
       throw new ProjectionError(`“${name}” needs values besides its tags: ${shown.arguments!.map(({ name }) => name).join(', ')}.`);
     }
 
     this.name = name;
-    this.reads = Object.values(projections).flatMap((projection) => showPaths(projection, paths));
-    this.collections = collections;
     const declared = collections['custom-type-definition'];
     this.parameters = projectionTagParams(shown).map(({ name, tagType }) => ({
       name,
@@ -131,31 +132,39 @@ export class Projection {
 
   private createModel(): Model {
     const types = { ...this.collections['custom-type-definition'] };
-    const used = Object.values(this.collections['projection-definition']).flatMap(projectionTagParams);
-    for (const { tagType } of used) {
-      if (Object.hasOwn(types, tagType)) continue;
-      const schema = this.parameters.find(({ type }) => type === tagType)?.schema;
-      types[tagType] = { isTag: true, schema: { type: 'string' }, ...(schema && { tagSchema: schema }) };
-    }
-    return {
+    const model = {
       'custom-type-definitions': types,
       'event-definitions': this.collections['event-definition'],
-      'entity-definitions': this.collections['entity-definition'],
+      'group-definitions': this.collections['group-definition'],
       'projection-definitions': this.collections['projection-definition'],
       'command-definitions': {},
       'scenario-definitions': {},
     };
+    for (const { tagType } of Object.values(projectionsOf(model)).flatMap(projectionTagParams)) {
+      if (Object.hasOwn(types, tagType)) continue;
+      const schema = this.parameters.find(({ type }) => type === tagType)?.schema;
+      types[tagType] = { isTag: true, schema: { type: 'string' }, ...(schema && { tagSchema: schema }) };
+    }
+    return model;
   }
 }
 
-function valueTypeOf({ valueType, isList, initialValue }: ProjectionDefinition, declared: Record<string, TypeDefinition>): ValueType {
+function valueTypeOf({ valueType, isList, initialValue, handlers = [] }: ProjectionDefinition, declared: Record<string, TypeDefinition>): ValueType {
   const definition = Object.hasOwn(declared, valueType) ? declared[valueType] : undefined;
-  const fields = definition?.properties?.map(({ name }) => name) ?? [];
+  const fields = definition?.properties?.map(({ name }) => name) ?? (definition ? [] : fieldsSetBy(handlers));
   // A type that is not declared may still say something by its first value.
-  const name = definition?.schema?.type ?? (typeof initialValue === 'object' || definition ? valueType : typeof initialValue);
-  const known = { integer: 'number', number: 'number', boolean: 'boolean' } as const;
+  const { type, format } = definition?.schema ?? {};
+  const name = (format === 'date-time' ? 'datetime' : type) ?? (typeof initialValue === 'object' || definition ? valueType : typeof initialValue);
+  const known = { integer: 'number', number: 'number', boolean: 'boolean', datetime: 'date' } as const;
   const kind = fields.length > 0 ? 'record' : (known[(valueType in known ? valueType : name) as keyof typeof known] ?? 'text');
   return { kind, list: isList === true, fields };
+}
+
+/** The fields of a record that is not declared, from `set { street: … }`. */
+function fieldsSetBy(value: unknown): string[] {
+  if (typeof value !== 'object' || value === null) return [];
+  if ('record' in value) return Object.keys(value.record as object);
+  return [...new Set(Object.values(value).flatMap(fieldsSetBy))];
 }
 
 /** `CourseId`, `course-id` and `course` are the same thing. */

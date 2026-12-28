@@ -6,6 +6,7 @@ declare module 'virtual:playground' {
   }
   export interface ProjectionDefinition {
     arguments?: { name: string }[];
+    handlers?: Record<string, unknown>[];
     valueType: string;
     isList: boolean;
     initialValue?: unknown;
@@ -14,7 +15,7 @@ declare module 'virtual:playground' {
   export interface TypeDefinition {
     isTag?: boolean;
     tagSchema?: string;
-    schema?: { type?: string };
+    schema?: { type?: string; format?: string };
     /** Of a record. */
     properties?: { name: string }[];
   }
@@ -22,10 +23,12 @@ declare module 'virtual:playground' {
     collections: {
       'custom-type-definition': Record<string, TypeDefinition>;
       'event-definition': Record<string, unknown>;
-      'entity-definition': Record<string, unknown>;
+      'group-definition': Record<string, { projections: ProjectionDefinition[] }>;
       'projection-definition': Record<string, ProjectionDefinition>;
       'command-definition': Record<string, unknown>;
     };
+    /** Where the definitions are, in the order of the source. A projection of a group has its qualified name. */
+    spans: { kind: string; name: string }[];
     diagnostics: { severity: string; message: string; line: number }[];
   }
   export type Model = Record<string, unknown>;
@@ -44,6 +47,7 @@ declare module 'virtual:playground' {
   export function parseModelSource(text: string): ParsedSource;
   export function resumableFold(model: Model, projection: string, parameters: Record<string, string>): ResumableFold;
   export function projectionTagParams(projection: ProjectionDefinition): TagParameter[];
-  export function scriptOf(projection: ProjectionDefinition): unknown;
+  /** All projections by the name they are read by, also those of groups: `Course.capacity`. */
+  export function projectionsOf(model: Model): Record<string, ProjectionDefinition>;
   export const SOURCE_KEYWORDS: string[];
 }
