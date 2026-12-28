@@ -71,6 +71,11 @@ export class StoreClient {
     private readonly token: string | null = null,
   ) {}
 
+  /** Whether the store protects its events. */
+  get hasToken(): boolean {
+    return this.token !== null;
+  }
+
   async info(signal?: AbortSignal): Promise<StoreInfo> {
     const info = await this.json('GET', '/', undefined, signal);
     if (!isObject(info) || info.protocol !== 'dcb-http-api' || !isObject(info.store) || !isObject(info.capabilities)) {

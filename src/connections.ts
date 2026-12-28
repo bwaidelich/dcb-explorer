@@ -1,3 +1,4 @@
+import { forgetSnapshots } from './dashboard/saved';
 import { attempt, load } from './storage';
 
 /** Stores somebody has connected to, latest first. Tokens are kept for the browser tab only. */
@@ -33,6 +34,7 @@ export function forgetConnection(url: string): void {
     localStorage.setItem(RECENT, JSON.stringify(others));
     sessionStorage.removeItem(TOKEN + url);
   }, undefined);
+  forgetSnapshots(url);
 }
 
 export const tokenOf = (url: string): string | null => attempt(() => sessionStorage.getItem(TOKEN + url), null);

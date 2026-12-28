@@ -62,6 +62,16 @@ export class Catalog {
     return added;
   }
 
+  get knownTypes(): string[] {
+    void this.changes;
+    return [...this.types].sort();
+  }
+
+  get knownPrefixes(): string[] {
+    void this.changes;
+    return [...this.prefixes].sort();
+  }
+
   /** Types, then tags. Only tags if the input starts with `#`. */
   suggest(input: string, taken: readonly string[]): Suggestion[] {
     if (input.trimStart().startsWith('#')) return this.suggestTags(input.trimStart().slice(1), taken);

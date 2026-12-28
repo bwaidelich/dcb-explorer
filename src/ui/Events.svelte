@@ -2,16 +2,15 @@
   import { MediaQuery } from 'svelte/reactivity';
   import { ApiError, type Position, type SequencedEvent, type StoreClient, type StoreInfo } from '../api/client';
   import { Feed, type Order } from '../feed/feed.svelte';
-  import { Catalog } from '../queries/catalog.svelte';
+  import type { Catalog } from '../queries/catalog.svelte';
   import { toQuery, type QueryItem } from '../queries/query';
   import { loadQueries, saveQueries, type SavedQuery } from '../queries/saved';
   import Age from './Age.svelte';
   import EventDetail from './EventDetail.svelte';
   import QueryBar from './QueryBar.svelte';
 
-  let { client, info }: { client: StoreClient; info: StoreInfo } = $props();
+  let { client, info, catalog }: { client: StoreClient; info: StoreInfo; catalog: Catalog } = $props();
 
-  let catalog = $derived(new Catalog(client.url));
   // svelte-ignore state_referenced_locally
   let queries = $state.raw(loadQueries(client.url));
   let current = $state<string | null>(null);

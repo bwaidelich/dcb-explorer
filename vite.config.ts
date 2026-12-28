@@ -1,4 +1,5 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { readFile } from 'node:fs/promises';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
@@ -22,10 +23,23 @@ const contentSecurityPolicy: Plugin = {
   ],
 };
 
+/** The playground has no build step, its files are classic scripts that share one scope. */
+const playground: Plugin = {
+  name: 'playground',
+  resolveId: (id) => (id === 'virtual:playground' ? '\0playground' : undefined),
+  async load(id) {
+    if (id !== '\0playground') return;
+    const files = ['model.js', 'evaluate.js', 'dsl.js'].map((name) => new URL(`playground/app/${name}`, import.meta.url));
+    const sources = await Promise.all(files.map((file) => readFile(file, 'utf8')));
+    const names = 'EvaluationError, SOURCE_KEYWORDS, parseModelSource, projectionTagParams, resumableFold, scriptOf';
+    return `const module = undefined;\n${sources.join('\n')}\nexport { ${names} };`;
+  },
+};
+
 export default defineConfig({
   // Relative, so that the build works below any path.
   base: './',
-  plugins: [svelte(), contentSecurityPolicy],
+  plugins: [svelte(), playground, contentSecurityPolicy],
   server: { port: 5173, strictPort: true },
   test: { include: ['tests/**/*.test.ts'] },
 });
