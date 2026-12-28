@@ -81,6 +81,22 @@ export class Dashboard {
     this.saveSources();
   }
 
+  /** Puts a widget at another place. `saveOrder` keeps it. */
+  move(id: string, index: number): void {
+    const widget = this.widgets.find((widget) => widget.id === id);
+    if (widget) this.widgets = this.widgets.filter((other) => other !== widget).toSpliced(index, 0, widget);
+  }
+
+  /** Widgets that are not in the order come last. */
+  restoreOrder(ids: string[]): void {
+    const place = (id: string) => (ids.includes(id) ? ids.indexOf(id) : ids.length);
+    this.widgets = this.widgets.toSorted((a, b) => place(a.id) - place(b.id));
+  }
+
+  saveOrder(): void {
+    this.saveSources();
+  }
+
   /** What a widget would show for the oldest events, and whether these are all. */
   async preview(source: string, signal: AbortSignal): Promise<{ widget: Widget; complete: boolean }> {
     // With everything that any display needs.

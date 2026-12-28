@@ -237,7 +237,7 @@ test('shows how a value changed over time', async ({ page, start }) => {
   await page.getByRole('button', { name: 'Trend per tag' }).click();
   await expect(page.getByRole('region', { name: 'Preview' }).locator('svg')).toHaveCount(5);
   await page.getByRole('button', { name: 'Save' }).click();
-  await expect(capacity.locator('svg')).toHaveCount(5);
+  await expect(capacity.locator('.trends svg')).toHaveCount(5);
   await expect(capacity.getByRole('listitem').first()).toHaveText(/^c4\s*60\s*$/);
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
@@ -254,4 +254,93 @@ test('says that there are no days without times', async ({ page, start }) => {
   await page.getByRole('button', { name: 'Line chart' }).click();
   await expect(page.getByText('First change')).toBeVisible();
   await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+const titles = (page: Page) => page.getByRole('article').getByRole('heading', { level: 2 });
+async function addThree(page: Page, url: string) {
+  await connect(page, url);
+  await page.getByRole('link', { name: 'Dashboard' }).click();
+  for (const name of ['One', 'Two', 'Three']) await add(page, `untagged projection ${name}: integer = 0 {\n  on CourseDefined => increment 1\n}`);
+  await expect(titles(page)).toHaveText(['One', 'Two', 'Three']);
+}
+const middle = async (page: Page, name: string) => {
+  const { x, y, width, height } = (await widget(page, name).boundingBox())!;
+  return [x + width / 2, y + height / 2] as const;
+};
+
+test('shows the tools of a widget only when they are needed', async ({ page, start }) => {
+  const { url } = await start({ events });
+  await addThree(page, url);
+  const tools = widget(page, 'One').locator('.tools');
+  await page.mouse.move(0, 0);
+  await expect(tools).toHaveCSS('opacity', '0');
+  await widget(page, 'One').hover();
+  await expect(tools).toHaveCSS('opacity', '1');
+  await page.mouse.move(0, 0);
+  await expect(tools).toHaveCSS('opacity', '0');
+  await tools.getByRole('button', { name: 'Edit' }).focus();
+  await expect(tools).toHaveCSS('opacity', '1');
+});
+
+test('moves a widget with the mouse', async ({ page, start }) => {
+  const { url } = await start({ events });
+  await addThree(page, url);
+  await widget(page, 'One').getByRole('heading').hover();
+  await page.mouse.down();
+  await page.mouse.move(...(await middle(page, 'Three')), { steps: 8 });
+  await expect(titles(page)).toHaveText(['Two', 'Three', 'One']);
+  // Goes back with Escape.
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(titles(page)).toHaveText(['One', 'Two', 'Three']);
+
+  await widget(page, 'Three').hover();
+  await widget(page, 'Three').getByRole('button', { name: 'Move', exact: true }).hover();
+  await page.mouse.down();
+  await page.mouse.move(...(await middle(page, 'One')), { steps: 8 });
+  await page.mouse.up();
+  await expect(titles(page)).toHaveText(['Three', 'One', 'Two']);
+  await expect(page.locator('.dragged')).toHaveCount(0);
+  await page.goto('/');
+  await expect(titles(page)).toHaveText(['Three', 'One', 'Two']);
+});
+
+test('moves a widget with the keyboard', async ({ page, start }) => {
+  const { url } = await start({ events });
+  await addThree(page, url);
+  const move = widget(page, 'One').getByRole('button', { name: 'Move', exact: true });
+  await move.press('ArrowLeft');
+  await move.press('ArrowRight');
+  await expect(titles(page)).toHaveText(['Two', 'One', 'Three']);
+  await expect(page.getByText('Moved to place 2 of 3')).toBeAttached();
+  await expect(move).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(titles(page)).toHaveText(['Two', 'Three', 'One']);
+});
+
+test.describe('with touch', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  test('has a button for the tools, and moves a widget with a finger', async ({ page, start }) => {
+    const { url } = await start({ events });
+    await addThree(page, url);
+    const one = widget(page, 'One');
+    await expect(one.getByRole('button', { name: 'Remove', exact: true })).toBeHidden();
+    await one.getByRole('button', { name: 'Edit, move or remove' }).tap();
+    const box = (await one.getByRole('button', { name: 'Move', exact: true }).boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(44);
+
+    const touch = await page.context().newCDPSession(page);
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: number) =>
+      touch.send('Input.dispatchTouchEvent', { type, touchPoints: at === undefined ? [] : [{ x, y: at }] });
+    const [, target] = await middle(page, 'Two');
+    await send('touchStart', y);
+    for (let step = 1; step <= 6; step++) await send('touchMove', y + ((target - y) * step) / 6);
+    await expect(titles(page)).toHaveText(['Two', 'One', 'Three']);
+    await send('touchEnd');
+    await expect(page.locator('.dragged')).toHaveCount(0);
+
+    await page.getByRole('heading', { name: 'Dashboard' }).tap();
+    await expect(one.getByRole('button', { name: 'Remove', exact: true })).toBeHidden();
+  });
 });

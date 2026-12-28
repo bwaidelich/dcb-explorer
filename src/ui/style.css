@@ -160,9 +160,28 @@ label.btn input { position: absolute; width: 1px; min-height: 0; height: 1px; pa
 .editor .reads { align-items: center; font-size: 13px; }
 
 .widgets { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 16px; }
+.place { position: relative; display: grid; }
+.place.wide { grid-column: span 2; }
+.place.dragged { z-index: 2; }
+.place.dragged .widget { border-color: var(--accent); box-shadow: 0 16px 40px -12px rgb(0 0 0 / 0.35); }
+.sorting, .sorting * { cursor: grabbing !important; user-select: none; }
 .widget { display: flex; flex-direction: column; gap: 12px; overflow-wrap: anywhere; }
-.widget.wide { grid-column: span 2; }
-.widget .head { display: flex; align-items: center; gap: 2px; margin-bottom: -4px; }
+.widget .head { position: relative; display: flex; align-items: center; gap: 2px; margin-bottom: -4px; }
+.widget .grab > span { display: block; padding-block: 6px; margin-block: -6px; cursor: grab; user-select: none; }
+/* Shown for the mouse and the keyboard, and with the button "more-tools" where there is no hover. */
+.tools { position: absolute; inset-block: -4px; inset-inline-end: -6px; display: flex; align-items: center; gap: 2px; padding-inline-start: 8px; background: var(--surface); opacity: 0; transition: opacity 0.12s; }
+.widget:hover .tools, .widget:focus-within .tools, .widget.open .tools, .dragged .tools { opacity: 1; }
+.sorting .place:not(.dragged) .tools { opacity: 0; }
+.tools .btn.ghost, .more-tools { display: inline-flex; align-items: center; justify-content: center; padding: 6px; }
+.tools svg, .more-tools svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tools .move { cursor: grab; touch-action: none; }
+.more-tools { display: none; }
+@media (hover: none) {
+  .widget .more-tools { display: inline-flex; margin: -4px -6px -4px 0; }
+  .widget .tools { visibility: hidden; inset-inline-end: 38px; }
+  .widget.open .tools { visibility: visible; }
+  .tools .btn, .more-tools { min-width: 44px; min-height: 44px; }
+}
 .widget h2 { flex: 1; margin: 0; }
 .widget p { margin: 0; }
 .widget .big { font-size: 40px; font-weight: 600; line-height: 1.1; letter-spacing: -0.02em; }
@@ -171,10 +190,10 @@ label.btn input { position: absolute; width: 1px; min-height: 0; height: 1px; pa
 .spark { width: 100%; height: 44px; fill: none; }
 .spark polygon { fill: var(--accent-soft); }
 .spark polyline { stroke: var(--accent); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
-.rows { display: grid; gap: 7px; margin: 0; font-size: 13px; }
-.rows > div { display: grid; grid-template-columns: minmax(0, min(10em, 35%)) minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.rows { display: grid; grid-template-columns: minmax(0, min(10em, 35%)) minmax(0, 1fr) auto; gap: 7px 12px; margin: 0; font-size: 13px; }
+.rows > div { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; }
 .rows dt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rows dd { margin: 0; font-variant-numeric: tabular-nums; }
+.rows dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
 .track { height: 8px; border-radius: 4px; background: var(--sunk); }
 .fill { height: 100%; border-radius: 4px; background: var(--brand); }
 .widget .more { align-self: start; }
@@ -258,8 +277,12 @@ label.btn input { position: absolute; width: 1px; min-height: 0; height: 1px; pa
 .displays button[aria-pressed='true'] svg { stroke: var(--accent); }
 .example { flex: 1; min-height: 210px; padding: 12px; border-radius: 6px; background: var(--bg); }
 .example > p { margin: 8px 2px 0; font-size: 13px; }
-.empty { max-width: 620px; }
-.empty p { margin: 0 0 14px; }
+.placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 150px; padding: 16px; border: 1.5px dashed var(--border-strong); border-radius: 9px; background: none; color: var(--muted); font-weight: 500; }
+.placeholder:hover, .placeholder:focus-visible { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.placeholder svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.announced { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.empty { max-width: 620px; margin-top: 16px; }
+.empty p { margin: 0; }
 
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); gap: 16px; align-items: start; }
 .bar form { width: 160px; }
@@ -302,7 +325,7 @@ button.chip.tag:hover { border-color: var(--accent); color: var(--ink); }
   .sheet .btn { min-height: 44px; }
 }
 @media (max-width: 660px) {
-  .widget.wide { grid-column: auto; }
+  .place.wide { grid-column: auto; }
 }
 @media (max-width: 600px) {
   .store .mono { display: none; }
