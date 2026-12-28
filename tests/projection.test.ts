@@ -167,3 +167,13 @@ test('reads a field of a declared record', () => {
   expect(widget.problem).toBeNull();
   expect(widget.rows).toEqual([{ key: [], value: 4 }]);
 });
+
+test('counts a list of the same group', () => {
+  const widget = new Widget('1', `group Course (tag courseId: CourseId) {
+  projection students: StudentId[] = [] { on Subscribed => append event.data.studentId }
+  derived projection size: integer { count(students) }
+}`);
+  apply(widget, event('Subscribed', ['course:c'], { studentId: 's' }), event('Subscribed', ['course:c'], { studentId: 't' }));
+  expect(widget.problem).toBeNull();
+  expect(widget.rows).toEqual([{ key: ['c'], value: 2 }]);
+});
