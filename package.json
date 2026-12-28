@@ -16,6 +16,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "screenshots": "vite build && node scripts/screenshots.js",
+    "recording": "vite build && node scripts/recording.js",
     "generate-api": "npx --yes -p typescript@5 -p openapi-typescript@7 openapi-typescript spec/openapi.yaml -o src/api/schema.d.ts",
     "setup-spec": "git submodule update --init && npm ci --prefix spec/conformance",
     "memory-server": "npm run --prefix spec/conformance memory-server -- --sample --allow-origin http://localhost:5173"

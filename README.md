@@ -7,8 +7,10 @@ Look into any event store that offers the [DCB HTTP API](https://github.com/dcb-
 The explorer is a static web page without a backend. The browser talks to the event store directly, and only reads.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/dashboard-dark.png">
-  <img src="docs/dashboard-light.png" alt="The dashboard of the demo: widgets with numbers, charts, a list and a table">
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/dashboard-dark.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/dashboard-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/tour-dark.webp">
+  <img src="docs/tour-light.webp" alt="A tour of the demo: a widget is written, shown as shares and moved, then the events of a course are filtered and one is opened">
 </picture>
 
 ## Try it
@@ -83,6 +85,11 @@ rsync -a --delete --exclude config.json dist/ you@example.com:path/to/dcb-explor
 
 ## Dashboard
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/dashboard-dark.png">
+  <img src="docs/dashboard-light.png" alt="The dashboard of the demo: widgets with numbers, charts, a list and a table">
+</picture>
+
 A widget shows the value of a projection, written in the [DCB notation](https://dcb.events/notation/), version 11.0:
 
 ```
@@ -128,6 +135,7 @@ Events themselves are not kept. Forgetting a store removes the values of its wid
 | `npm run build` | Static files in `dist`, which work below any path |
 | `npm run setup-spec` | Fetches the submodules: `spec`, the specification, and `playground`, whose code reads and evaluates the notation |
 | `npm run screenshots` | Takes the pictures of this page again, from the demo |
+| `npm run recording` | Records the tour at the top again. Needs ffmpeg with libwebp |
 | `npm run generate-api` | Types from the specification in `spec`, after that submodule was updated |
 
 - `src/api`: client of the DCB HTTP API
