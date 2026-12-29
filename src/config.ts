@@ -26,13 +26,18 @@ export function readConfig(value: unknown, base: string): Config {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('config.json has to contain an object.');
   const { store = null } = value as Record<string, unknown>;
   if (store === null) return { store };
+  return { store: resolveStore(typeof store === 'string' ? store : '', base, '"store" in config.json') };
+}
+
+/** The address of a store that somebody set up. `name` says where, for the message. */
+export function resolveStore(store: string, base: string, name: string): string {
   // "localhost:8080" would otherwise be taken for a path or a scheme.
-  if (typeof store !== 'string' || !/^(https?:\/\/|\.{0,2}\/)/.test(store) || !URL.canParse(store, base)) {
-    throw new Error('"store" in config.json has to be an address with http:// or https://, or a path that starts with "/", "./" or "../".');
+  if (!/^(https?:\/\/|\.{0,2}\/)/.test(store) || !URL.canParse(store, base)) {
+    throw new Error(`${name} has to be an address with http:// or https://, or a path that starts with "/", "./" or "../".`);
   }
   try {
-    return { store: parseStoreUrl(new URL(store, base).href) };
+    return parseStoreUrl(new URL(store, base).href);
   } catch (error) {
-    throw new Error(`"store" in config.json: ${(error as Error).message}`);
+    throw new Error(`${name}: ${(error as Error).message}`);
   }
 }

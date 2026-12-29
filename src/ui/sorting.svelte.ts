@@ -2,13 +2,15 @@ import { tick } from 'svelte';
 
 /** A pointer that moves less than this was a click. */
 const THRESHOLD = 5;
-/** So close to the edge of the window, the page scrolls. */
+/** So close to the edge of what can be seen, the page scrolls. */
 const EDGE = 60;
 const SCROLL = 12;
 
 interface Drag {
   id: string;
   card: HTMLElement;
+  /** What scrolls it, which is not always the page. */
+  scroller: Element;
   /** Where the card was grabbed. */
   grabX: number;
   grabY: number;
@@ -49,7 +51,7 @@ export class Sorting {
     if (!card || event.button !== 0 || !event.isPrimary || this.drag) return;
     const { left, top } = card.getBoundingClientRect();
     const [startX, startY] = [event.clientX, event.clientY];
-    this.drag = { id, card, grabX: startX - left, grabY: startY - top, x: startX, y: startY, before: this.list.ids(), over: null };
+    this.drag = { id, card, scroller: scrollerOf(card), grabX: startX - left, grabY: startY - top, x: startX, y: startY, before: this.list.ids(), over: null };
 
     const listening = new AbortController();
     const { signal } = listening;
@@ -107,8 +109,10 @@ export class Sorting {
     const { drag } = this;
     if (!drag) return;
     if (!drag.card.isConnected) return this.end(false);
-    if (drag.y < EDGE) scrollBy(0, -SCROLL);
-    else if (drag.y > innerHeight - EDGE) scrollBy(0, SCROLL);
+    const { scroller } = drag;
+    const { top, bottom } = scroller === document.scrollingElement ? { top: 0, bottom: innerHeight } : scroller.getBoundingClientRect();
+    if (drag.y < Math.max(top, 0) + EDGE) scroller.scrollBy(0, -SCROLL);
+    else if (drag.y > Math.min(bottom, innerHeight) - EDGE) scroller.scrollBy(0, SCROLL);
 
     const over = this.cardBelow(drag);
     if (over !== drag.over) {
@@ -148,4 +152,12 @@ export class Sorting {
 function placeOf(card: HTMLElement): { left: number; top: number } {
   const parent = card.offsetParent?.getBoundingClientRect() ?? { left: 0, top: 0 };
   return { left: parent.left + card.offsetLeft, top: parent.top + card.offsetTop };
+}
+
+function scrollerOf(card: HTMLElement): Element {
+  // The styles count, not whether there is something to scroll: that may change on the way.
+  for (let node: Node | null = card; node; node = node instanceof ShadowRoot ? node.host : node.parentNode) {
+    if (node instanceof Element && node !== document.body && /auto|scroll/.test(getComputedStyle(node).overflowY)) return node;
+  }
+  return document.scrollingElement ?? document.documentElement;
 }

@@ -63,6 +63,114 @@ rsync -a --delete --exclude config.json dist/ you@example.com:path/to/dcb-explor
 
 `--delete` removes everything else in that directory, so give the explorer its own. Other pages of the same origin can read what the explorer keeps in the browser, so host it only next to pages you trust.
 
+## In your own application
+
+The explorer is also an HTML element, for example for the admin area of an application. It uses the login of that application and leaves its title, address and styles alone:
+
+```html
+<script type="module" src="/dcb-explorer/dcb-explorer.js"></script>
+<dcb-explorer store="/admin/event-store"></dcb-explorer>
+```
+
+1. `npm run build:element` writes the files to `dist-element`. Deliver all of them together from your own application, here below `/dcb-explorer/`. A script that reads all events should not come from somebody else's server.
+2. Offer the DCB HTTP API at a path that only the right people may open. For PHP, the [HTTP server](https://github.com/bwaidelich/dcb-eventstore-http-server#in-an-existing-application) does this in a route of your application, can keep events and fields back, and does not append unless you allow it.
+
+**Your application decides who may see what.** The explorer shows whatever it gets at `store`, and hiding something in the page would protect nothing.
+
+| Attribute | |
+| --- | --- |
+| `store` | The path or address of the DCB HTTP API |
+| `view` | `dashboard` or `events` shows only this view, without the header. Without it there are both |
+| `query` | What the events are filtered by at first, [as text](#queries): `#customer:4711`. It can be changed there, so it is no restriction |
+| `theme` | `light`, the default, `dark`, or `auto` for the setting of the system |
+
+The events of one customer, on their page:
+
+```html
+<dcb-explorer store="/admin/event-store" view="events" query="#customer:4711"></dcb-explorer>
+```
+
+Colors and the font can be set in your styles:
+
+```css
+dcb-explorer {
+  --dcb-accent: #7c3aed;
+  --dcb-background: transparent;
+  --dcb-font: Inter;
+}
+```
+
+- **Login:** the browser sends the cookies of your application, as long as `store` is on the same origin. Answer with the status `401` when a session has ended, not with a redirect to a login on another origin. The explorer then says so.
+- **Several stores or tenants:** give each its own path, and change `store`. The explorer then connects to the other one.
+- **Content Security Policy:** `script-src`, `style-src`, `font-src` and `connect-src` need `'self'`, and nothing else.
+- **New events:** a server that cannot stream is asked every 3 seconds, while the page is visible.
+- **Widgets** are kept in the browser of whoever made them.
+
+<details>
+<summary>React and Next.js</summary>
+
+Put the files into `public/dcb-explorer`. For TypeScript, declare the element once:
+
+```ts
+// dcb-explorer.d.ts
+import type { DetailedHTMLProps, HTMLAttributes } from 'react';
+
+declare module 'react' {
+  namespace JSX {
+    interface IntrinsicElements {
+      'dcb-explorer': DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & {
+        store: string;
+        view?: 'dashboard' | 'events';
+        query?: string;
+        theme?: 'light' | 'dark' | 'auto';
+      };
+    }
+  }
+}
+```
+
+```tsx
+import Script from 'next/script';
+
+export default function EventStorePage() {
+  return (
+    <>
+      <Script type="module" src="/dcb-explorer/dcb-explorer.js" />
+      <dcb-explorer store="/api/admin/event-store" />
+    </>
+  );
+}
+```
+
+If the API is reached through a route of Next.js, that route has to check the session and pass on the method, the body, the `Content-Type` and the status. Only `/`, `/head`, `/read` and `/events/…` are needed.
+
+</details>
+
+<details>
+<summary>Vue</summary>
+
+Vue has to know that this is not one of its components, in `vite.config.js`:
+
+```js
+vue({ template: { compilerOptions: { isCustomElement: (tag) => tag === 'dcb-explorer' } } })
+```
+
+With Vuetify, add this option to the `vue()` that is there already. Then:
+
+```vue
+<script setup>
+const url = '/dcb-explorer/dcb-explorer.js';
+import(/* @vite-ignore */ url);
+defineProps(['tenant']);
+</script>
+
+<template>
+  <dcb-explorer :store="`/admin/${tenant}/event-store`" />
+</template>
+```
+
+</details>
+
 ## Queries
 
 <picture>
@@ -121,7 +229,7 @@ For each store address:
 
 - Saved queries and the projections of the dashboard
 - Event types and the beginnings of tags such as `course:`
-- The current values of the widgets, and some earlier ones for their history. **They can contain personal data**, because they hold the values of tags and whatever the projections take from events. For a store with a token they are kept for the browser tab only.
+- The current values of the widgets, and some earlier ones for their history. **They can contain personal data**, because they hold the values of tags and whatever the projections take from events. For a store with a token, or on the origin of the page, they are kept for the browser tab only, and removed once the store refuses access.
 
 Events themselves are not kept. Forgetting a store removes the values of its widgets.
 
@@ -131,8 +239,9 @@ Events themselves are not kept. Forgetting a store removes the values of its wid
 | --- | --- |
 | `npm run check` | Types |
 | `npm test` | Client, live updates and dashboard, against the memory server of the specification |
-| `npm run test:e2e` | The built page in a browser. Needs `npx playwright install chromium` once |
+| `npm run test:e2e` | The built page and element in a browser. Needs `npx playwright install chromium` once |
 | `npm run build` | Static files in `dist`, which work below any path |
+| `npm run build:element` | The element for other applications in `dist-element` |
 | `npm run setup-spec` | Fetches the submodules: `spec`, the specification, and `playground`, whose code reads and evaluates the notation |
 | `npm run screenshots` | Takes the pictures of this page again, from the demo |
 | `npm run recording` | Records the tour at the top again. Needs ffmpeg with libwebp |

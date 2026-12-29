@@ -128,7 +128,7 @@
             {/if}
           </ol>
         {:else if error.status === 401}
-          <p>{token ? 'The token is not valid for this store.' : 'This store requires a token.'}</p>
+          <p>{token ? 'The token is not valid for this store.' : isOtherOrigin(url) ? 'This store requires a token.' : 'This store requires a token, or that you are signed in on this site.'}</p>
         {/if}
       </div>
     {/if}

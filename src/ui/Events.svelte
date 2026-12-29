@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { MediaQuery } from 'svelte/reactivity';
   import { ApiError, type Position, type SequencedEvent, type EventStore, type StoreInfo } from '../api/client';
   import { Feed, type Order } from '../feed/feed.svelte';
   import type { Catalog } from '../queries/catalog.svelte';
@@ -9,12 +8,22 @@
   import EventDetail from './EventDetail.svelte';
   import QueryBar from './QueryBar.svelte';
 
-  let { client, info, catalog }: { client: EventStore; info: StoreInfo; catalog: Catalog } = $props();
+  interface Props {
+    client: EventStore;
+    info: StoreInfo;
+    catalog: Catalog;
+    /** What to show at first. */
+    query: QueryItem[];
+    /** No room beside the list, see style.css. */
+    narrow: boolean;
+  }
+  let { client, info, catalog, query: initial, narrow }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   let queries = $state.raw(loadQueries(client.url));
   let current = $state<string | null>(null);
-  let items = $state.raw<QueryItem[]>([]);
+  // svelte-ignore state_referenced_locally
+  let items = $state.raw<QueryItem[]>(initial);
 
   // svelte-ignore state_referenced_locally
   let order = $state<Order>(info.readBackwards ? 'newest' : 'oldest');
@@ -73,8 +82,6 @@
   }
 
   const LIVE = { streaming: 'Live', polling: 'Live, checked every 3 s', retrying: 'Connection lost, trying again…' };
-  /** No room beside the list, see style.css. */
-  const narrow = new MediaQuery('max-width: 960px');
 </script>
 
 <div class="columns">
@@ -155,7 +162,7 @@
     </div>
   </div>
 
-  {#if !narrow.current}
+  {#if !narrow}
     <EventDetail event={selected} {filterByTag} readFrom={(position) => (from = position)} />
   {:else if selected}
     <dialog

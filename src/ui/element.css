@@ -1,0 +1,5 @@
+/* The page around it can set all of this. */
+:host { display: block; color-scheme: light; }
+:host([theme='dark']) { color-scheme: dark; }
+:host([theme='auto']) { color-scheme: light dark; }
+:host([hidden]) { display: none; }

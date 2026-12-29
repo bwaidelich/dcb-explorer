@@ -28,7 +28,8 @@
   let title = $derived(projection?.name.replace(/(?<=\p{Ll})(?=\p{Lu})/gu, ' ') ?? 'Broken widget');
 </script>
 
-<svelte:window onpointerdown={({ target }) => open && !article?.contains(target as Node) && (open = false)} />
+<!-- Outside of a shadow root the target is only its host. -->
+<svelte:window onpointerdown={(event) => open && !event.composedPath().includes(article!) && (open = false)} />
 
 <article class={['panel', 'widget', { open }]} aria-label={title} bind:this={article}>
   <div class="head">

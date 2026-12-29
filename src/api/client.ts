@@ -73,10 +73,16 @@ export class StoreClient {
 
   /**
    * How long the browser may keep values that were computed from events. Those
-   * of a protected store do not outlive the browser tab, like its token.
+   * of a protected store do not outlive the browser tab, like its token. A store
+   * on the origin of the page may be protected by a session, which cannot be seen.
    */
   get keeps(): 'always' | 'tab' | 'nothing' {
-    return this.token === null ? 'always' : 'tab';
+    return this.token === null && !this.sameOrigin ? 'always' : 'tab';
+  }
+
+  /** The browser sends the cookies of the page then, so its login counts. */
+  private get sameOrigin(): boolean {
+    return new URL(this.url).origin === globalThis.location?.origin;
   }
 
   async info(signal?: AbortSignal): Promise<StoreInfo> {
@@ -189,7 +195,7 @@ export class StoreClient {
         method,
         headers,
         signal,
-        credentials: 'omit',
+        credentials: 'same-origin',
         cache: 'no-store',
         ...(body !== undefined && { body: JSON.stringify(body) }),
         ...privateNetworkOptions(this.url),
@@ -197,6 +203,11 @@ export class StoreClient {
     } catch (error) {
       if (callerSignal?.aborted) throw error;
       throw new ApiError('unreachable', 'The event store did not answer.');
+    }
+    // Some applications answer with their login page instead of an error.
+    const toLogin = response.redirected && response.headers.get('content-type')?.startsWith('text/html');
+    if (this.token === null && this.sameOrigin && (response.status === 401 || toLogin)) {
+      throw new ApiError('refused', 'You are not signed in, or your session has ended.', 401);
     }
     if (response.ok) return response;
     throw problemError(await response.json().catch(() => null), response.status);
