@@ -59,6 +59,8 @@ test('combines types and tags', async ({ page, start }) => {
 test('takes a typed query with several items', async ({ page, start }) => {
   const { url } = await start({ events: courses });
   await connect(page, url);
+  // The suggestions come from the events that were read.
+  await expect(rows(page)).toHaveCount(5);
   await filter(page).fill('CourseArchived');
   await filter(page).press('Enter');
   await page.getByRole('button', { name: 'Advanced' }).click();
