@@ -16,9 +16,18 @@ const HOST_STYLE = `
   button, input, h1, table, td, .panel, .btn, .widget { background: lime !important; border: 5px solid blue !important; padding: 20px !important; }
   .hidden, [hidden] { display: none; }`;
 
+const count = (name: string, type: string) => ({ source: `untagged projection ${name}: integer = 0 {\n  on ${type} => increment 1\n}` });
+const file = (...widgets: object[]) => ({ format: 'dcb-explorer-dashboard', version: 1, widgets });
+interface App {
+  signedIn: boolean;
+  /** What /admin/dashboard answers. */
+  dashboard: unknown;
+  requests: string[];
+}
+
 /** An application with a login, a strict policy, and the API of the store at /admin/store. */
-async function openApp(page: Page, storeUrl: string, element: string): Promise<{ signedIn: boolean; requests: string[] }> {
-  const app = { signedIn: true, requests: [] as string[] };
+async function openApp(page: Page, storeUrl: string, element: string, dashboard: unknown = null): Promise<App> {
+  const app: App = { signedIn: true, dashboard, requests: [] };
   await page.context().addCookies([{ name: 'session', value: 'abc', url: APP, httpOnly: true, sameSite: 'Lax' }]);
   await page.route(`${APP}/**`, async (route) => {
     const { pathname } = new URL(route.request().url());
@@ -29,6 +38,7 @@ async function openApp(page: Page, storeUrl: string, element: string): Promise<{
       const file = pathname.replace('/dcb-explorer/', '');
       return route.fulfill({ contentType: TYPES[extname(file)] ?? '', body: await readFile(`dist-element/${file}`) });
     }
+    if (pathname === '/admin/dashboard') return app.dashboard === null ? route.fulfill({ status: 404 }) : route.fulfill({ json: app.dashboard });
     if (pathname.startsWith('/admin/store')) {
       const cookies = (await route.request().allHeaders()).cookie ?? '';
       if (!app.signedIn || !cookies.includes('session=abc')) return route.fulfill({ status: 401, body: 'Unauthorized' });
@@ -81,8 +91,10 @@ test('works in an application with the session of its login', async ({ page, sta
   await expect(page.getByRole('article', { name: 'Students' })).toBeVisible();
 
   // Whoever signs in next must not find the values.
-  await expect.poll(async () => (await explorer(page).evaluate((element) => element.remove()), stored(page, 'sessionStorage'))).toBe(1);
-  expect(await stored(page, 'localStorage')).toBe(0);
+  await expect(page.getByRole('article', { name: 'Students' }).locator('.foot')).not.toContainText('Reading');
+  await explorer(page).evaluate((element) => element.remove());
+  await page.waitForTimeout(100);
+  expect([await stored(page, 'sessionStorage'), await stored(page, 'localStorage')]).toEqual([0, 0]);
 });
 
 test('shows the menu of the store below its button', async ({ page, start }) => {
@@ -200,4 +212,90 @@ test('scrolls what is around it while a widget is moved', async ({ page, start }
   await expect.poll(() => page.locator('main').evaluate(({ scrollTop }) => scrollTop)).toBeGreaterThan(200);
   await page.mouse.up();
   await expect(page.getByRole('article').first()).not.toHaveAccessibleName('A');
+});
+
+test('keeps apart what belongs to two users of the same tab', async ({ page, start }) => {
+  const { url } = await start({ events: sampleEvents });
+  const app = await openApp(page, url, '<dcb-explorer store="/admin/store" view="dashboard" user="1:admin"></dcb-explorer>');
+  const add = async (name: string) => {
+    await page.getByRole('button', { name: 'New widget' }).click();
+    await page.getByRole('textbox', { name: 'Projection' }).fill(count(name, 'CourseDefined').source);
+    await page.getByRole('button', { name: 'Add widget' }).click();
+    await expect(page.getByRole('article', { name }).locator('.big')).toHaveText(/^[1-9]/);
+  };
+  await add('Admins');
+  await page.reload();
+  await expect(page.getByRole('article', { name: 'Admins' }).locator('.big')).toHaveText(/^[1-9]/);
+  expect(await stored(page, 'sessionStorage')).toBe(1);
+
+  await set(page, 'user', '2:support');
+  await expect(page.getByRole('button', { name: 'New widget' })).toBeVisible();
+  await expect(page.getByRole('article')).toHaveCount(0);
+  await expect.poll(() => stored(page, 'sessionStorage')).toBe(0);
+  await add('Support');
+
+  await set(page, 'user', '1:admin');
+  await expect(page.getByRole('article')).toHaveCount(1);
+  await expect(page.getByRole('article', { name: 'Admins' })).toBeVisible();
+
+  // Something else changes, which is no reason to connect again.
+  const connected = () => app.requests.filter((path) => path === '/admin/store/').length;
+  const before = connected();
+  await set(page, 'view', 'events');
+  await expect(rows(page)).toHaveCount(10);
+  expect(connected()).toBe(before);
+});
+
+test('shows a dashboard of the application, which can only be looked at', async ({ page, start }) => {
+  const { url } = await start({ events: sampleEvents });
+  const app = await openApp(page, url, '', file({ ...count('Courses', 'CourseDefined'), display: { type: 'number' } }, count('Students', 'StudentRegistered')));
+  const own = JSON.stringify([{ id: 'x', ...count('Mine', 'CourseDefined') }]);
+  await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [`dcb-explorer.dashboard:${APP}/admin/store`, own]);
+  await page.locator('main').evaluate((main) => (main.innerHTML = '<dcb-explorer store="/admin/store" dashboard="/admin/dashboard" widgets="view"></dcb-explorer>'));
+
+  await expect(page.getByRole('article')).toHaveCount(2);
+  await expect(page.getByRole('article', { name: 'Courses' }).locator('.big')).toHaveText(/^[1-9]/);
+  await page.getByRole('article', { name: 'Courses' }).hover();
+  for (const name of ['New widget', 'Export', 'Edit', 'Move', 'Remove', 'Edit, move or remove']) {
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
+  }
+
+  // With own widgets, those come after the others and are the only ones to change.
+  await set(page, 'widgets', 'own');
+  await expect(page.getByRole('article')).toHaveCount(3);
+  await expect(page.getByRole('article').last()).toHaveAccessibleName('Mine');
+  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(1);
+  await page.getByRole('article', { name: 'Mine' }).hover();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Projection' }).fill(count('Changed', 'CourseDefined').source);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('article').last()).toHaveAccessibleName('Changed');
+
+  // What is exported can be the next dashboard for everybody.
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export' }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe('dcb-explorer-dashboard.json');
+  app.dashboard = JSON.parse(await readFile(await download.path(), 'utf8'));
+  await set(page, 'widgets', 'view');
+  await expect(page.getByRole('article')).toHaveCount(3);
+  await expect(page.getByRole('article').last()).toHaveAccessibleName('Changed');
+  expect(JSON.parse((await page.evaluate((key) => localStorage.getItem(key), `dcb-explorer.dashboard:${APP}/admin/store`))!)).toHaveLength(1);
+});
+
+test('says what is wrong with a dashboard of the application', async ({ page, start }) => {
+  const { url } = await start({ events: sampleEvents });
+  const app = await openApp(page, url, '<dcb-explorer store="/admin/store" dashboard="/admin/dashboard" widgets="view"></dcb-explorer>');
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('The shared dashboard could not be loaded. The server answered with status 404.');
+  app.dashboard = file(count('Courses', 'CourseDefined'));
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('article', { name: 'Courses' })).toBeVisible();
+  await expect(alert).toHaveCount(0);
+
+  await set(page, 'widgets', 'edit');
+  await expect(alert).toContainText('The attribute "widgets" has to be "view" or "own".');
+  await set(page, 'widgets', 'view');
+  await set(page, 'dashboard', null);
+  await expect(alert).toContainText('the attribute "dashboard" has to say which one');
 });

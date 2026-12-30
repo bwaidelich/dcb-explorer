@@ -69,15 +69,24 @@ export class StoreClient {
   constructor(
     readonly url: string,
     private readonly token: string | null = null,
+    /** Who is signed in to the application around the explorer, if it says so. */
+    private readonly user: string | null = null,
   ) {}
+
+  /** Whom everything belongs to that the browser keeps. An address has no "@" before its first "/". */
+  get scope(): string {
+    return this.user === null ? this.url : `${encodeURIComponent(this.user)}@${this.url}`;
+  }
 
   /**
    * How long the browser may keep values that were computed from events. Those
    * of a protected store do not outlive the browser tab, like its token. A store
-   * on the origin of the page may be protected by a session, which cannot be seen.
+   * on the origin of the page may be protected by a session, which cannot be
+   * seen. Without a user, somebody else may be signed in after a reload.
    */
   get keeps(): 'always' | 'tab' | 'nothing' {
-    return this.token === null && !this.sameOrigin ? 'always' : 'tab';
+    if (this.token !== null || this.user !== null) return 'tab';
+    return this.sameOrigin ? 'nothing' : 'always';
   }
 
   /** The browser sends the cookies of the page then, so its login counts. */

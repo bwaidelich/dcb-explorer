@@ -75,13 +75,16 @@ The explorer is also an HTML element, for example for the admin area of an appli
 1. `npm run build:element` writes the files to `dist-element`. Deliver all of them together from your own application, here below `/dcb-explorer/`. A script that reads all events should not come from somebody else's server.
 2. Offer the DCB HTTP API at a path that only the right people may open. For PHP, the [HTTP server](https://github.com/bwaidelich/dcb-eventstore-http-server#in-an-existing-application) does this in a route of your application, can keep events and fields back, and does not append unless you allow it.
 
-**Your application decides who may see what.** The explorer shows whatever it gets at `store`, and hiding something in the page would protect nothing.
+**Your application decides who may see what**, see [Different users](#different-users). The explorer shows whatever it gets at `store`.
 
 | Attribute | |
 | --- | --- |
 | `store` | The path or address of the DCB HTTP API |
 | `view` | `dashboard` or `events` shows only this view, without the header. Without it there are both |
 | `query` | What the events are filtered by at first, [as text](#queries): `#customer:4711`. It can be changed there, so it is no restriction |
+| `user` | Any text that stands for the signed-in user and their role, such as `4711:support`. What the browser keeps belongs to it |
+| `dashboard` | The path or address of a dashboard for everybody, a file from **Export** on the dashboard |
+| `widgets` | `own`, the default, lets users add widgets, which only they see. With `view` they can only look at `dashboard` |
 | `theme` | `light`, the default, `dark`, or `auto` for the setting of the system |
 
 The events of one customer, on their page:
@@ -104,7 +107,21 @@ dcb-explorer {
 - **Several stores or tenants:** give each its own path, and change `store`. The explorer then connects to the other one.
 - **Content Security Policy:** `script-src`, `style-src`, `font-src` and `connect-src` need `'self'`, and nothing else.
 - **New events:** a server that cannot stream is asked every 3 seconds, while the page is visible.
-- **Widgets** are kept in the browser of whoever made them.
+- **Widgets** that users add are kept in their browser.
+
+### Different users
+
+Set the attributes from the role of the user:
+
+```html
+<dcb-explorer store="/admin/event-store" view="dashboard" user="4711:support"
+              dashboard="/admin/dashboard.json" widgets="view"></dcb-explorer>
+```
+
+- **Events** have to be kept back by the server. Widgets are computed in the browser from the events at `store`, so whoever sees a dashboard can also read those events. `view` and `widgets` only decide what is offered, and protect nothing. The [HTTP server for PHP](https://github.com/bwaidelich/dcb-eventstore-http-server#keeping-events-or-parts-of-them-back) can hide or redact them.
+- **`user`** has to change when somebody else signs in, or when the same person may see something else. The explorer then connects again, and nobody finds the values, queries or widgets of others in the page. Use an id, no name. Without `user`, the values of widgets are computed again after every reload.
+- **The dashboard for everybody:** put the widgets together in the explorer, press **Export**, and deliver the file from your application. Its widgets come first, and changing them means replacing the file.
+- **Numbers** can differ between users, because a widget only knows the events that its user may see. If they should not, redact fields instead of hiding events.
 
 <details>
 <summary>React and Next.js</summary>
@@ -122,6 +139,9 @@ declare module 'react' {
         store: string;
         view?: 'dashboard' | 'events';
         query?: string;
+        user?: string;
+        dashboard?: string;
+        widgets?: 'view' | 'own';
         theme?: 'light' | 'dark' | 'auto';
       };
     }
@@ -225,11 +245,11 @@ projection CourseCapacity (tag courseId: CourseId): integer = 0 {
 
 ## What the browser keeps
 
-For each store address:
+For each store address, and for each `user` of [your own application](#different-users):
 
 - Saved queries and the projections of the dashboard
 - Event types and the beginnings of tags such as `course:`
-- The current values of the widgets, and some earlier ones for their history. **They can contain personal data**, because they hold the values of tags and whatever the projections take from events. For a store with a token, or on the origin of the page, they are kept for the browser tab only, and removed once the store refuses access.
+- The current values of the widgets, and some earlier ones for their history. **They can contain personal data**, because they hold the values of tags and whatever the projections take from events. For a store with a token, or with a `user`, they are kept for the browser tab only, and removed once the store refuses access or somebody else signs in. For a store on the origin of the page without either, they are not kept, because the explorer cannot tell who is signed in.
 
 Events themselves are not kept. Forgetting a store removes the values of its widgets.
 

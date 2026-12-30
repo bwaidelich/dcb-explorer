@@ -8,7 +8,7 @@ export interface SavedQuery {
 }
 
 const FORMAT = 'dcb-explorer-queries';
-const keyOf = (url: string) => `dcb-explorer.queries:${url}`;
+const keyOf = (scope: string) => `dcb-explorer.queries:${scope}`;
 
 const written = ({ name, items }: SavedQuery) => ({ name, query: toQuery(items) ?? { all: true } });
 
@@ -22,9 +22,9 @@ function readQuery(value: unknown): SavedQuery {
   }
 }
 
-/** The saved queries of a store, latest first. */
-export function loadQueries(url: string): SavedQuery[] {
-  const saved = load(keyOf(url));
+/** The saved queries for the `scope` of a client, latest first. */
+export function loadQueries(scope: string): SavedQuery[] {
+  const saved = load(keyOf(scope));
   if (!Array.isArray(saved)) return [];
   return saved.flatMap((value) => {
     try {
@@ -35,7 +35,7 @@ export function loadQueries(url: string): SavedQuery[] {
   });
 }
 
-export const saveQueries = (url: string, queries: readonly SavedQuery[]): boolean => save(keyOf(url), queries.map(written));
+export const saveQueries = (scope: string, queries: readonly SavedQuery[]): boolean => save(keyOf(scope), queries.map(written));
 
 /** A file with the queries. It names neither the store nor its address. */
 export const exportQueries = (queries: readonly SavedQuery[]): string =>

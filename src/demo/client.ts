@@ -12,6 +12,7 @@ const EVENT_MS = 4000;
 /** An event store in the browser with made up events. New ones appear as long as somebody listens. */
 export class DemoClient implements EventStore {
   readonly url = DEMO_URL;
+  readonly scope = DEMO_URL;
   /** The next time there are other events, so no value may be continued. */
   readonly keeps = 'nothing';
 

@@ -34,8 +34,8 @@ export class Catalog {
   private changes = $state(0);
   private readonly key: string;
 
-  constructor(url: string) {
-    this.key = `dcb-explorer.catalog:${url}`;
+  constructor(scope: string) {
+    this.key = `dcb-explorer.catalog:${scope}`;
     const saved = (load(this.key) ?? {}) as Record<string, unknown>;
     const texts = (value: unknown) => (Array.isArray(value) ? value.filter((entry) => typeof entry === 'string') : []);
     for (const type of texts(saved.types)) this.types.add(type);

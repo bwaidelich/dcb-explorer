@@ -1,5 +1,7 @@
 <script module lang="ts">
   export type View = 'dashboard' | 'events';
+  /** What somebody can do with widgets: only look at them, or also have own ones. */
+  export type Widgets = 'view' | 'own';
 </script>
 
 <script lang="ts">
@@ -25,6 +27,11 @@
     view?: View | null;
     /** What the events are filtered by at first. */
     query?: QueryItem[];
+    /** Who is signed in to the application around it. What the browser keeps belongs to them. */
+    user?: string | null;
+    /** The address of a dashboard for everybody. */
+    dashboard?: string | null;
+    widgets?: Widgets;
     /** Whether the explorer has the page for itself. In another application it changes nothing around it. */
     page?: boolean;
     /** Whether there is no store but this one. */
@@ -32,7 +39,7 @@
     /** The name of the open store. */
     store?: string | null;
   }
-  let { url, problem = null, view = null, query = [], page = false, fixed = true, store = $bindable(null) }: Props = $props();
+  let { url, problem = null, view = null, query = [], user = null, dashboard = null, widgets = 'own', page = false, fixed = true, store = $bindable(null) }: Props = $props();
 
   let connection = $state.raw<{ client: EventStore; info: StoreInfo; catalog: Catalog } | null>(null);
   let restoring = $state(true);
@@ -57,7 +64,7 @@
 
   async function connect(url: string, token: string | null): Promise<void> {
     const attempt = ++attempts;
-    const client = url === DEMO_URL ? new DemoClient() : new StoreClient(url, token);
+    const client = url === DEMO_URL ? new DemoClient() : new StoreClient(url, token, user);
     let info: StoreInfo;
     try {
       info = await client.info();
@@ -70,13 +77,15 @@
       throw error;
     }
     if (attempt !== attempts) return;
+    // They could be found in the browser, although nobody would see them here.
+    if (user !== null) forgetSnapshots(url, client.scope);
     if (url === DEMO_URL) {
       rememberCurrent(url);
       prepareDemo();
     } else if (page) rememberConnection({ url, store: info.store }, token);
     failed = null;
-    chosen = loadSources(url).length > 0 ? 'dashboard' : 'events';
-    connection = { client, info, catalog: new Catalog(url) };
+    chosen = dashboard !== null || loadSources(client.scope).length > 0 ? 'dashboard' : 'events';
+    connection = { client, info, catalog: new Catalog(client.scope) };
     store = info.store;
   }
 
@@ -102,10 +111,12 @@
     }
   }
 
+  // One text, so that nothing is opened again when something else has changed.
+  let wanted = $derived(problem === null && url !== null ? JSON.stringify([url, user]) : null);
   $effect(() => {
-    const wanted = problem === null ? url : null;
+    void wanted;
     untrack(() => {
-      if (wanted !== null) return void open(wanted);
+      if (wanted !== null) return void open(url!);
       close();
       restoring = false;
     });
@@ -147,7 +158,7 @@
           {#await import('./DashboardView.svelte')}
             <p class="muted center" role="status">Loading…</p>
           {:then { default: DashboardView }}
-            <DashboardView {...connection} />
+            <DashboardView {...connection} shared={dashboard} own={widgets === 'own'} />
           {:catch}
             <p class="problem center" role="alert">The dashboard could not be loaded. Reload the page to try again.</p>
           {/await}

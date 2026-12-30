@@ -20,7 +20,7 @@
   let { client, info, catalog, query: initial, narrow }: Props = $props();
 
   // svelte-ignore state_referenced_locally
-  let queries = $state.raw(loadQueries(client.url));
+  let queries = $state.raw(loadQueries(client.scope));
   let current = $state<string | null>(null);
   // svelte-ignore state_referenced_locally
   let items = $state.raw<QueryItem[]>(initial);
@@ -52,7 +52,7 @@
   }
 
   function changeQueries(changed: SavedQuery[]): boolean {
-    if (!saveQueries(client.url, changed)) return false;
+    if (!saveQueries(client.scope, changed)) return false;
     queries = changed;
     if (!changed.some(({ id }) => id === current)) current = null;
     return true;

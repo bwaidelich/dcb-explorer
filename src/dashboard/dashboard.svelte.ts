@@ -3,12 +3,20 @@ import { follow, type LiveState } from '../feed/follow';
 import { newId } from '../storage';
 import type { Display } from './display';
 import { loadSnapshot, loadSources, removeSnapshot, saveSnapshot, saveSources } from './saved';
+import { isShared, loadShared, sharedId } from './shared';
 import { hashOf, Widget } from './widget.svelte';
 
 /** The most a page may hold. Servers lower it if that is too much for them. */
 const PAGE = 1000;
 const SAVE_MS = 5000;
 const RETRY_MS = 5000;
+
+export interface Setup {
+  /** The address of a dashboard for everybody, which comes first and cannot be changed here. */
+  shared: string | null;
+  /** Whether somebody can have widgets of their own. */
+  own: boolean;
+}
 
 /**
  * The widgets of a store, kept up to date by one subscription.
@@ -26,6 +34,9 @@ export class Dashboard {
   widgets = $state.raw<Widget[]>([]);
   live = $state<LiveState | null>(null);
   error = $state.raw<ApiError | null>(null);
+  /** Why the shared widgets are missing. */
+  sharedProblem = $state<string | null>(null);
+  loading = $state(false);
 
   private readonly abort = new AbortController();
   private following: { abort: AbortController; done: Promise<void> } | null = null;
@@ -40,12 +51,35 @@ export class Dashboard {
     private readonly client: EventStore,
     private readonly info: Pick<StoreInfo, 'subscribe'>,
     private readonly onEvents: (events: SequencedEvent[]) => void = () => {},
+    readonly setup: Setup = { shared: null, own: true },
   ) {}
 
   async start(): Promise<void> {
     this.timer = setInterval(() => this.save(), SAVE_MS);
-    this.widgets = loadSources(this.client.url).map(({ id, source, display }) => new Widget(id, source, display, loadSnapshot(this.client, id, source)));
-    await this.read(this.widgets);
+    if (this.setup.own) this.widgets = loadSources(this.client.scope).map((saved) => this.restore(saved));
+    await Promise.all([this.read(this.widgets), this.loadShared()]);
+  }
+
+  async loadShared(): Promise<void> {
+    if (this.setup.shared === null || this.loading) return;
+    this.loading = true;
+    this.sharedProblem = null;
+    try {
+      const shared = await loadShared(this.setup.shared, this.abort.signal);
+      if (this.abort.signal.aborted) return;
+      const widgets = shared.map((widget, index) => this.restore({ id: sharedId(index), ...widget }));
+      this.widgets = [...widgets, ...this.own];
+      void this.read(widgets);
+    } catch (error) {
+      if (!this.abort.signal.aborted) this.sharedProblem = (error as Error).message;
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  /** The widgets that can be changed. */
+  get own(): Widget[] {
+    return this.widgets.filter((widget) => !isShared(widget));
   }
 
   stop(): void {
@@ -81,16 +115,16 @@ export class Dashboard {
     this.saveSources();
   }
 
-  /** Puts a widget at another place. `saveOrder` keeps it. */
+  /** Puts a widget at another place among the own ones. `saveOrder` keeps it. */
   move(id: string, index: number): void {
-    const widget = this.widgets.find((widget) => widget.id === id);
-    if (widget) this.widgets = this.widgets.filter((other) => other !== widget).toSpliced(index, 0, widget);
+    const widget = this.own.find((widget) => widget.id === id);
+    if (widget) this.arrange(this.own.filter((other) => other !== widget).toSpliced(index, 0, widget));
   }
 
   /** Widgets that are not in the order come last. */
   restoreOrder(ids: string[]): void {
     const place = (id: string) => (ids.includes(id) ? ids.indexOf(id) : ids.length);
-    this.widgets = this.widgets.toSorted((a, b) => place(a.id) - place(b.id));
+    this.arrange(this.own.toSorted((a, b) => place(a.id) - place(b.id)));
   }
 
   saveOrder(): void {
@@ -137,8 +171,16 @@ export class Dashboard {
     this.changed.clear();
   }
 
+  private arrange(own: Widget[]): void {
+    this.widgets = [...this.widgets.filter(isShared), ...own];
+  }
+
+  private restore({ id, source, display }: Pick<Widget, 'id' | 'source' | 'display'>): Widget {
+    return new Widget(id, source, display, loadSnapshot(this.client, id, source));
+  }
+
   private saveSources(): boolean {
-    return saveSources(this.client.url, this.widgets);
+    return saveSources(this.client.scope, this.own);
   }
 
   private async read(widgets: Widget[]): Promise<void> {

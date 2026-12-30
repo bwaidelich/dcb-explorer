@@ -16,6 +16,8 @@ export const test = base.extend<{ start: Start }>({
       servers.push(server);
       return server;
     });
+    // Requests that are still on their way no longer matter.
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
     await Promise.all(servers.map((server) => server.close()));
     expect(problems).toEqual([]);
   },

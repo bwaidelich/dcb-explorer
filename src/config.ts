@@ -29,14 +29,20 @@ export function readConfig(value: unknown, base: string): Config {
   return { store: resolveStore(typeof store === 'string' ? store : '', base, '"store" in config.json') };
 }
 
-/** The address of a store that somebody set up. `name` says where, for the message. */
-export function resolveStore(store: string, base: string, name: string): string {
+/** An address or path that somebody set up. `name` says where, for the message. */
+export function resolveAddress(address: string, base: string, name: string): string {
   // "localhost:8080" would otherwise be taken for a path or a scheme.
-  if (!/^(https?:\/\/|\.{0,2}\/)/.test(store) || !URL.canParse(store, base)) {
+  if (!/^(https?:\/\/|\.{0,2}\/)/.test(address) || !URL.canParse(address, base)) {
     throw new Error(`${name} has to be an address with http:// or https://, or a path that starts with "/", "./" or "../".`);
   }
+  return new URL(address, base).href;
+}
+
+/** The same for a store. */
+export function resolveStore(store: string, base: string, name: string): string {
+  const address = resolveAddress(store, base, name);
   try {
-    return parseStoreUrl(new URL(store, base).href);
+    return parseStoreUrl(address);
   } catch (error) {
     throw new Error(`${name}: ${(error as Error).message}`);
   }

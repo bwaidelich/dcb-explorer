@@ -23,6 +23,8 @@ export const rememberCurrent = (url: string): void => attempt(() => sessionStora
 
 export function rememberConnection(connection: Connection, token: string | null): void {
   rememberCurrent(connection.url);
+  // Another token may be allowed to see less.
+  if (token !== tokenOf(connection.url)) forgetSnapshots(connection.url);
   const others = recentConnections().filter(({ url }) => url !== connection.url);
   attempt(() => {
     localStorage.setItem(RECENT, JSON.stringify([connection, ...others].slice(0, MAX)));
